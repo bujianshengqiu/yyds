@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>案件核查 · 客服教学工作台</title>
+<style>
+:root { color-scheme: light; font-family: "Microsoft YaHei",system-ui,sans-serif; color:#192d2b; background:#f1f5f2 }
+* { box-sizing:border-box }
+body { max-width:960px; margin:auto; padding:24px }
+h1 { margin:0 0 22px; font-size:1.8rem } h2 { margin:0 0 15px; font-size:1.18rem }
+section { background:white; border:1px solid #d6e2dc; border-radius:12px; padding:20px; margin-bottom:16px }
+.fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:12px }
+label { display:block; font-size:.92rem; font-weight:600 }
+input,select,textarea { width:100%; border:1px solid #8fa59e; border-radius:5px; margin:5px 0 10px; padding:9px; font:inherit }
+textarea { min-height:64px; resize:vertical }
+button { background:#136454; color:white; font:inherit; border:1px solid #136454; border-radius:5px; padding:8px 14px; margin:2px 5px 4px 0; cursor:pointer }
+button.secondary { color:#184e43; background:white } button:disabled { opacity:.45; cursor:default }
+:focus-visible { outline:3px solid #20769c; outline-offset:2px }
+p,li { line-height:1.6 } small { color:#435953 } [role=status] { white-space:pre-wrap; font-weight:600 }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; background:#f4f7f5; padding:12px }
+</style>
+</head>
+<body>
+<h1>案件核查 · 客服教学工作台</h1>
+<section>
+<h2>员工登录</h2>
+<form id="loginForm">
+<div class="fields">
+<label>租户编码<input id="tenant" value="QINGHE" required autocomplete="organization"></label>
+<label>员工用户名<input id="username" value="dataops" required autocomplete="username"></label>
+<label>登录密码<input id="password" type="password" required autocomplete="current-password"></label>
+</div>
+<button>登录</button><button type="button" class="secondary" id="logout">退出登录</button>
+</form>
+</section>
+<section>
+<h2>提交案件核查</h2>
+<div class="fields">
+<label>当前公司 ID<input id="company" value="4" inputmode="numeric"></label>
+<label>售后案件 ID<input id="caseId" placeholder="输入可查看的案件 ID" inputmode="numeric"></label>
+<label>执行方式<select id="mode"><option value="background">后台核查</option><option value="sync">同步核查</option></select></label>
+</div>
+<label>客服要查的问题<textarea id="question">这笔退款现在怎样，下一步由谁处理？</textarea></label>
+<p><small id="modeNote"></small></p>
+<button id="submit">提交核查</button>
+</section>
+<section>
+<h2>查看及操作原调查</h2>
+<label>原请求编号（提交后请复制保存，刷新后可粘贴）<input id="requestId" autocomplete="off" spellcheck="false"></label>
+<button class="secondary" id="find">查询原调查</button>
+<button class="secondary" id="new">另开一次调查</button>
+<button class="secondary" id="cancel" disabled>取消原调查</button>
+<button class="secondary" id="renew" disabled>本人续权并继续</button>
+<details><summary>续权申请编号（回执不明时保留原编号）</summary>
+<label>续权命令 UUID<input id="renewId" placeholder="首次续权前自动生成；刷新后可粘贴原编号" spellcheck="false" autocomplete="off"></label>
+</details>
+<p role="status" aria-live="polite" id="status">请先使用有案件核查权限的员工账号登录。</p>
+<div id="report"></div><pre id="source" hidden></pre>
+</section>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+let token = "", view = null, sequence = 0;
+let cancelCommand = null, renewCommand = null;
+
+function message(text) { byId("status").textContent = text; }
+function clearResult() {
+  view = null;
+  byId("report").replaceChildren();
+  byId("source").hidden = true;
+  byId("source").textContent = "";
+  byId("cancel").disabled = true;
+  byId("renew").disabled = true;
+}
+function changeContext() {
+  sequence++;
+  clearResult();
+  renewCommand = cancelCommand = null;
+  byId("renewId").value = "";
+}
+function modeNote() {
+  byId("modeNote").textContent = byId("mode").value === "background"
+    ? "后台核查由另一个终端中的 Worker 领取。未启动 Worker 时，已授权任务会在队列中等待。"
+    : "同步复习在本次请求中等待调查。等待超过时限可用原编号继续查询，不用再次提交。";
+}
+function investigationPath() {
+  return byId("mode").value === "background" ? "/lesson-api/background-investigations" : "/lesson-api/investigations";
+}
+function originalNumber() {
+  const value = byId("requestId").value.trim();
+  if (!value) throw new Error("请填写原请求编号，或先提交一次新调查。");
+  return value;
+}
+function headers() {
+  if (!token) throw new Error("请先登录。");
+  const company = byId("company").value.trim();
+  if (!/^[1-9][0-9]*$/.test(company)) throw new Error("请填写有效的公司 ID。");
+  return {"Authorization":"Bearer " + token, "X-Company-Id":company, "Content-Type":"application/json"};
+}
+async function requestData(path, options) {
+  const reply = await fetch(path, {...options, cache:"no-store", credentials:"omit", redirect:"error"});
+  const result = await reply.json();
+  if (!reply.ok || result.code !== "SUCCESS") {
+    const error = new Error((result.code || reply.status) + " " + (result.message || "请重新查询当前状态。"));
+    error.code = result.code;
+    throw error;
+  }
+  return result.data;
+}
+function show(data) {
+  clearResult();
+  view = data;
+  const labels = {AUTHORIZING:"等待 Java 确认授权", QUEUED:"等待 Worker 领取", RUNNING:"正在调查",
+    SUCCEEDED:"报告已生成", WAIT_AUTH:"等待本人续权", WAIT_MANUAL:"需要人工核对",
+    CANCEL_PENDING:"正在清理执行授权", CANCELLED:"已取消", STALE:"案件依据已变化", FAILED:"未完成"};
+  message((labels[data.status] || data.status) + "（" + data.status + "）" +
+     (data.errorCode ? " · " + data.errorCode : "") + "\n任务号 " + data.runId);
+  const actions = data.controls || {};
+  const background = byId("mode").value === "background";
+  byId("cancel").disabled = !background || !actions.canCancel;
+  byId("renew").disabled = !background || !actions.canContinue;
+  for (const item of actions.commands || []) {
+    if (item.type === "REAUTHORIZE" && ["PENDING","UNKNOWN"].includes(item.status)) {
+      byId("renewId").value = item.requestId;
+      renewCommand = {commandId:item.requestId, expectedVersion:item.expectedVersion};
+    }
+  }
+  if (!data.report) return;
+  const host = byId("report");
+  const heading = document.createElement("h2");
+  heading.textContent = "案件核查报告";
+  const summary = document.createElement("p");
+  summary.textContent = data.report.summary;
+  host.append(heading, summary);
+  for (const item of [...data.report.observations, ...data.report.nextActions]) {
+    const line = document.createElement("p");
+    line.textContent = item.explanation || item.ownerRole + " · " + item.reason;
+    host.append(line);
+    for (const id of item.evidenceIds) {
+      const button = document.createElement("button");
+      button.className = "secondary";
+      button.textContent = "查看引用 " + id.slice(0,8);
+      button.onclick = () => perform(async current => {
+        const source = await requestData("/api/ai/runs/" + encodeURIComponent(data.runId) + "/evidence/" + encodeURIComponent(id), {headers:headers()});
+        if (current !== sequence) return;
+        if (source.evidenceId !== id) throw new Error("此引用已失效，请重新查询原调查。");
+        byId("source").textContent = source.sourceKey + " · 版本 " + source.sourceVersion + "\n" +
+          source.fieldPath + " = " + JSON.stringify(source.value) + "\n读取时间 " + source.observedAt;
+        byId("source").hidden = false;
+      });
+      host.append(button);
+    }
+  }
+}
+async function perform(action) {
+  const current = ++sequence;
+  try { await action(current); }
+  catch (error) { if (current === sequence) { clearResult(); message(error.message || "请求暂未确认，请按原编号查询。"); } }
+}
+byId("loginForm").onsubmit = event => {
+  event.preventDefault();
+  token = ""; changeContext();
+  perform(async current => {
+    const password = byId("password").value;
+    byId("password").value = "";
+    const data = await requestData("/lesson-api/login", {method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({tenantCode:byId("tenant").value.trim(), username:byId("username").value.trim(), password})});
+    if (current === sequence) { token = data.accessToken; message("已登录，请填写公司和案件号。"); }
+  });
+};
+byId("logout").onclick = () => { token = ""; changeContext(); byId("password").value = ""; message("已退出。"); };
+byId("submit").onclick = () => perform(async current => {
+  const auth = headers(), caseId = byId("caseId").value.trim(), question = byId("question").value.trim();
+  if (!/^[1-9][0-9]*$/.test(caseId) || question.length < 2) throw new Error("请填写有效案件 ID 和问题。");
+  const id = byId("requestId").value.trim() || crypto.randomUUID();
+  byId("requestId").value = id; clearResult(); message("已生成请求编号，正在提交……");
+  const data = await requestData(investigationPath(), {method:"POST", headers:auth, body:JSON.stringify({caseId,question,requestId:id})});
+  if (current === sequence) show(data);
+});
+byId("find").onclick = () => perform(async current => {
+  const data = await requestData(investigationPath() + "/" + encodeURIComponent(originalNumber()), {headers:headers()});
+  if (current === sequence) show(data);
+});
+byId("new").onclick = () => { changeContext(); byId("requestId").value = crypto.randomUUID();
+  message("已生成新的请求编号。核对案件和问题后点击提交；原调查仍可按原编号查询。"); };
+async function control(kind, current) {
+  if (!view) throw new Error("请先查询原调查。");
+  const url = investigationPath() + "/" + encodeURIComponent(originalNumber());
+  const isRenew = kind === "continue";
+  let command = isRenew ? renewCommand : cancelCommand;
+  const pasted = byId("renewId").value.trim();
+  if (isRenew && pasted && (!command || command.commandId !== pasted)) command = {commandId:pasted};
+  if (!command) command = {commandId:crypto.randomUUID(), expectedVersion:view.version};
+  if (isRenew) { renewCommand = command; byId("renewId").value = command.commandId; }
+  else cancelCommand = command;
+  let receipt;
+  try {
+    receipt = await requestData(url + "/" + kind, {method:"POST",headers:headers(),body:JSON.stringify(command)});
+  } catch (error) {
+    // 服务器明确拒绝过期版本时，先刷新再发起新的操作；回执丢失时继续保留原命令。
+    if (current === sequence && error.code === "VERSION_CONFLICT") {
+      if (isRenew) { renewCommand = null; byId("renewId").value = ""; }
+      else cancelCommand = null;
+    }
+    throw error;
+  }
+  if (current !== sequence) return;
+  if (receipt.commandStatus === "SUCCEEDED" || receipt.commandStatus === "FAILED") {
+    if (isRenew) { renewCommand = null; byId("renewId").value = ""; } else cancelCommand = null;
+  }
+  const refreshed = await requestData(url, {headers:headers()});
+  if (current === sequence) show(refreshed);
+}
+byId("cancel").onclick = () => perform(current => control("cancel",current));
+byId("renew").onclick = () => perform(current => control("continue",current));
+byId("company").oninput = byId("requestId").oninput = () => { changeContext(); message("请先查询当前编号。"); };
+byId("mode").onchange = () => { changeContext(); modeNote(); message("执行方式已切换。"); };
+modeNote();
+</script>
+</body>
+</html>

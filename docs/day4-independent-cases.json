@@ -1,0 +1,62 @@
+[
+  {
+    "scenario": "RF01",
+    "externalOrderNo": "TD4-20261128-89310A8D-RF01",
+    "serialNo": "QH-TD4-20261128-89310A8D-RF01",
+    "caseId": "52",
+    "caseNo": "AFS-61666808209746D58F3D9B6EF76DF2A6",
+    "requestType": "RETURN_REFUND",
+    "status": "READY_FOR_REVIEW",
+    "caseVersion": 14,
+    "sourceStatus": "VERIFIED",
+    "identityStatus": "VERIFIED",
+    "handlingId": "6",
+    "stage": "REFUND_PENDING",
+    "refundAmountFen": 189900
+  },
+  {
+    "scenario": "RF02",
+    "externalOrderNo": "TD4-20261128-89310A8D-RF02",
+    "serialNo": "QH-TD4-20261128-89310A8D-RF02",
+    "caseId": "53",
+    "caseNo": "AFS-7689C341F0EB4BD5A0FD54F7C0E30D7A",
+    "requestType": "RETURN_REFUND",
+    "status": "READY_FOR_REVIEW",
+    "caseVersion": 14,
+    "sourceStatus": "VERIFIED",
+    "identityStatus": "VERIFIED",
+    "handlingId": "7",
+    "stage": "REFUNDED",
+    "refundAmountFen": 189900
+  },
+  {
+    "scenario": "RP01",
+    "externalOrderNo": "TD4-20261128-89310A8D-RP01",
+    "serialNo": "QH-TD4-20261128-89310A8D-RP01",
+    "caseId": "54",
+    "caseNo": "AFS-1D9A85FCD1464302BA2638350E6EB1B2",
+    "requestType": "REPAIR",
+    "status": "READY_FOR_REVIEW",
+    "caseVersion": 14,
+    "sourceStatus": "VERIFIED",
+    "identityStatus": "VERIFIED",
+    "handlingId": null,
+    "stage": "READY_FOR_REVIEW",
+    "refundAmountFen": null
+  },
+  {
+    "scenario": "RP02",
+    "externalOrderNo": "TD4-20261128-89310A8D-RP02",
+    "serialNo": "QH-TD4-20261128-89310A8D-RP02",
+    "caseId": "55",
+    "caseNo": "AFS-989D764512C44DA891DD084D120AEB03",
+    "requestType": "REPAIR",
+    "status": "READY_FOR_REVIEW",
+    "caseVersion": 14,
+    "sourceStatus": "VERIFIED",
+    "identityStatus": "VERIFIED",
+    "handlingId": "8",
+    "stage": "WAITING_DELIVERY",
+    "refundAmountFen": 0
+  }
+]

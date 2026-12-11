@@ -1,0 +1,37 @@
+# 本地配置和凭据
+.env
+.env.*
+!.env.example
+!.env.test.example
+
+# 虚拟环境与IDE
+.venv/
+.idea/
+
+# Python与开发工具缓存
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# 本地运行输出
+.local/
+logs/
+data/
+*.log
+
+# 打包输出
+build/
+dist/
+*.egg-info/
+
+.venv/
+.env
+.env.demo
+.idea/
+.pytest_cache/
+.tmp_plan_b26.md

@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>材料核对与人工底稿</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.65 system-ui;margin:30px auto;max-width:1120px;padding:0 20px;color:#203d36;background:#f5f8f6}h1{margin-bottom:4px}h2{font-size:1.3rem}h3{font-size:1.05rem}a{color:#215c49}nav{display:flex;gap:24px;margin:20px 0}section{background:white;padding:24px;margin:20px 0;border:1px solid #cfddd7;border-radius:12px}label{display:block;margin:12px 0}input,textarea,button,select{font:inherit;padding:9px;border:1px solid #9cb8ac;border-radius:6px;max-width:100%}input,textarea,select{background:white}textarea{width:100%;resize:vertical}button{cursor:pointer;background:#eef7f2;color:#203d36}button.primary{background:#215c49;color:white}button:disabled{opacity:.45;cursor:default}.row{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.row label{flex:1;min-width:180px}.row input{width:100%}.actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}small,.muted{color:#5c716a}small{display:block}.notice{padding:12px 16px;background:#fff4df;border-left:4px solid #c79135}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}details{margin:14px 0}.card{border:1px solid #cfddd7;border-radius:8px;padding:18px;margin:16px 0}table{width:100%;border-collapse:collapse}td,th{text-align:left;vertical-align:top;border-bottom:1px solid #cfddd7;padding:9px;overflow-wrap:anywhere}td{white-space:pre-wrap}#preview{max-width:100%;max-height:650px;object-fit:contain;border:1px solid #cfddd7}#message{white-space:pre-wrap;padding:14px 0;color:#85501c}[hidden]{display:none!important}@media(max-width:700px){body{padding:0 12px;margin:18px auto}section{padding:16px}.row{display:block}table{font-size:.85rem}}
+</style>
+<header><small>清禾售后 · 本机教学工作台</small><h1>材料核对与人工底稿</h1>
+<p class="muted">先核对原图，再记录人工判断。机器原报告始终保留，补件草稿与交接候选仍需人工办理。</p>
+<nav><a href="#materials">材料调查</a><a href="#reviews">人工底稿</a><a href="#original">查看原图</a></nav></header>
+<section><h2>登录与公司</h2><div class="row">
+<label>租户编码<input id="tenant"></label><label>用户名<input id="username" autocomplete="username"></label>
+<label>密码<input id="password" type="password" autocomplete="current-password"></label>
+<label>当前公司编号<input id="company" inputmode="numeric"></label></div>
+<div class="actions"><button id="login" class="primary">登录</button><button id="logout">清空本页会话</button></div>
+<small>使用真实账号。密码和 Token 不写入浏览器存储。刷新前请记录任务、底稿及未确认请求编号。</small></section>
+<section id="materials"><h2>1. 材料调查</h2><div class="row">
+<label>案件 ID<input id="case" inputmode="numeric"></label><label>当前案件版本<input id="caseVersion" type="number" min="1"></label>
+<label>材料 ID（逗号分隔，1 至 3 份）<input id="materialIds"></label></div>
+<label>核对目标<textarea id="question" rows="2">核对本次铭牌上的型号和序列号，是否与原订单实际交付设备相符？</textarea></label>
+<label>材料任务请求编号<input id="requestId" size="42" readonly></label>
+<div class="actions"><button id="create" class="primary">提交或重试原请求</button><button id="newRequest">准备新材料请求</button></div>
+<small>先在业务系统上传原件并完成技术检查。只支持 NAMEPLATE 的 PNG、JPEG、PDF，每份不超过 5 MiB，合计不超过 6 页。提交后由 app.worker 领取。</small>
+<div class="row"><label>材料任务 runId<input id="runId" size="42"></label><button id="query">查询任务</button>
+<button id="cancel" disabled>取消</button><button id="continue" disabled>本人续权继续</button></div>
+<p id="taskState" class="muted">尚未查询材料任务。</p><div id="pages" class="actions"></div>
+<details><summary>材料任务与机器原报告</summary><pre id="result"></pre></details></section>
+<section id="reviews"><h2>2. 人工核对底稿</h2>
+<p>从上方成功且当前可见的材料任务建立底稿，或输入已有底稿编号继续办理。底稿版本与材料任务版本分别推进。</p>
+<div class="actions"><button id="openWorkbook" disabled>为当前成功任务建立底稿</button></div>
+<div class="row"><label>workbookId<input id="workbookId" size="42"></label><button id="loadWorkbook">查询底稿</button></div>
+<p id="workbookState" class="muted">尚未打开人工底稿。</p>
+<div id="pendingBox" class="notice" hidden><strong>原动作尚待确认</strong><p id="pendingInfo"></p>
+<div class="actions"><button id="retryWorkbook">重试原动作</button><button id="endRejected" disabled>结束已明确拒绝的操作</button></div>
+<small>重试保留原请求号、底稿版本和完整内容。服务端明确拒绝后，先查询最新底稿，再结束原操作并重新核对。</small></div>
+<p id="reviewNotice" class="notice" hidden></p><div id="comparisons"></div><div id="candidates"></div>
+<div id="reviewForm" class="card"><h3>记录一条人工判断</h3>
+<label>本轮候选<select id="candidateId"></select></label><div class="actions"><button id="candidatePage" disabled>打开所选候选原图</button></div>
+<pre id="candidateDetail"></pre><label>人工决定<select id="decision">
+<option value="CONFIRM_VALUE">确认 / 更正值</option><option value="KEEP_UNKNOWN">保留未知</option><option value="WITHDRAW">撤销最新人工判断</option></select></label>
+<label>人工核对值<input id="reviewValue" maxlength="200" placeholder="看清后填写完整值，不自动抄入机器答案" size="42"></label>
+<label>核图依据和理由<textarea id="reviewReason" rows="2" maxlength="1000"></textarea></label>
+<button id="saveReview" disabled>保存人工判断</button><small>保留未知不等于核对一致；撤销不会恢复更早的确认值。</small></div>
+<details><summary>当前获准查看的人工记录</summary><pre id="reviewHistory"></pre></details>
+<details><summary>轮次关联元信息</summary><pre id="runHistory"></pre></details>
+<div class="card"><h3>补件草稿</h3><small>责任人明确要求补充材料时登记。这里只保存 AI 底稿，不会发送通知或建立 Java 正式补件单。</small>
+<label>补件原因<textarea id="draftReason" rows="2" maxlength="1000"></textarea></label>
+<label>具体补拍 / 补交要求<textarea id="draftInstruction" rows="2" maxlength="1000"></textarea></label>
+<button id="createDraft" disabled>登记补件草稿</button><div id="drafts"></div></div>
+<div class="card"><h3>关联已经完成的新材料任务</h3><p class="muted">先用新原件在上方提交另一笔材料调查，待其成功后填入新 runId。这里不会创建任务或调用模型。</p>
+<label>原 OPEN 草稿<select id="attachDraft"></select></label><label>已成功的新材料 runId<input id="newRunId" size="42"></label>
+<label>采用新材料的理由<textarea id="selectionReason" rows="2" maxlength="1000"></textarea></label>
+<button id="attachRun" disabled>关联新轮并重新人工核对</button></div>
+<div class="card"><h3>完成本轮人工核对</h3><p id="finishHint" class="muted">全部候选须有有效人工判断，两字段均一致，且没有 OPEN 草稿。</p>
+<label>完成理由<textarea id="finishReason" rows="2" maxlength="1000"></textarea></label>
+<button id="finishWorkbook" class="primary" disabled>完成核对，形成交接候选</button>
+<small>HANDOFF_READY 只表示底稿可交接，不修改正式材料 USABLE、案件 READY_FOR_REVIEW 或退款状态。</small></div></section>
+<section id="original"><h2>3. 查看本轮原图</h2><p id="previewCaption" class="muted">点击材料页或候选原图按钮，在此核对。候选框是模型建议位置。</p>
+<img id="preview" hidden alt="当前获准查看的固定材料标准页"></section>
+<p id="message" role="status" aria-live="polite"></p>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const ui = {token:'', loginName:'', task:null, workbook:null, busy:false, epoch:0, previewEpoch:0,
+  pendingCreate:null, pendingControl:null, pendingOpen:null, pendingReview:null, previewUrl:null, refreshed:false};
+const labels = {modelCode:'设备型号',serialNumber:'设备 SN',MATCH:'一致',MISMATCH:'不一致',AMBIGUOUS:'多义',UNDETERMINED:'无法确定',
+  READABLE:'可读',UNCLEAR:'看不清',NOT_PRESENT:'未找到',REVIEWING:'人工核对中',WAITING_MATERIAL:'等待补件',HANDOFF_READY:'交接候选已就绪',
+  CONFIRM_VALUE:'确认 / 更正值',KEEP_UNKNOWN:'保留未知',WITHDRAW:'撤销人工判断',OPEN:'待补件',RECEIVED:'新材料已关联',ACCEPTED:'本轮已人工确认'};
+const text = value => value == null ? '未知' : String(value);
+const message = value => { el('message').textContent = value; };
+function node(tag, content){const item=document.createElement(tag);if(content!=null)item.textContent=content;return item;}
+function context(){return ui.loginName+'|'+el('company').value.trim();}
+function required(value,label){if(!value.trim())throw Error('请填写'+label);return value.trim();}
+function headers(){
+  if(!ui.token)throw Error('请先登录');
+  return {'Content-Type':'application/json',Authorization:'Bearer '+ui.token,'X-Company-Id':required(el('company').value,'当前公司')};
+}
+function clearPreview(){
+  ui.previewEpoch++;
+  if(ui.previewUrl)URL.revokeObjectURL(ui.previewUrl);
+  ui.previewUrl=null;el('preview').removeAttribute('src');el('preview').hidden=true;
+  el('previewCaption').textContent='点击材料页或候选原图按钮，在此核对。';
+}
+function hideTask(){ui.task=null;el('result').textContent='';el('pages').replaceChildren();el('taskState').textContent='尚未查询当前任务。';clearPreview();}
+function hideWorkbook(){
+  ui.workbook=null;
+  for(const id of ['comparisons','candidates','candidateId','drafts','attachDraft'])el(id).replaceChildren();
+  for(const id of ['candidateDetail','reviewHistory','runHistory'])el(id).textContent='';
+  for(const id of ['reviewValue','reviewReason','draftReason','draftInstruction','selectionReason','finishReason'])el(id).value='';
+  el('reviewNotice').hidden=true;el('workbookState').textContent='尚未查询当前底稿。';clearPreview();
+}
+function hideSensitive(){hideTask();hideWorkbook();}
+async function api(path,body){
+  const epoch=ui.epoch;
+  const response=await fetch(path,{method:body?'POST':'GET',headers:headers(),body:body?JSON.stringify(body):undefined,cache:'no-store'});
+  const data=await response.json();
+  if(epoch!==ui.epoch)throw Error('登录或公司已变化，请在原会话核对回执');
+  if(!response.ok){
+    const error=Error((data.code||response.status)+'：'+(data.message||'请求失败'));
+    error.status=response.status;error.code=data.code;
+    if([401,403,404].includes(response.status))hideSensitive();
+    throw error;
+  }
+  return data.data;
+}
+function pending(){return ui.pendingReview||ui.pendingOpen;}
+function sync(){
+  const active=ui.workbook&&ui.workbook.workbookId===el('workbookId').value.trim();
+  const fresh=active&&ui.workbook.freshness==='CURRENT'&&!!ui.workbook.currentReport;
+  const mutable=fresh&&['REVIEWING','WAITING_MATERIAL'].includes(ui.workbook.status);
+  const open=(ui.workbook?.drafts||[]).some(draft=>draft.status==='OPEN');
+  const waiting=!!pending();
+  for(const button of document.querySelectorAll('button'))button.disabled=ui.busy;
+  el('cancel').disabled=ui.busy||!ui.task?.controls?.canCancel;
+  el('continue').disabled=ui.busy||!ui.task?.controls?.canContinue;
+  el('openWorkbook').disabled=ui.busy||waiting||ui.task?.status!=='SUCCEEDED'||ui.task?.freshness!=='CURRENT';
+  el('saveReview').disabled=ui.busy||waiting||!mutable||!el('candidateId').value;
+  el('candidatePage').disabled=ui.busy||!fresh||!el('candidateId').value;
+  el('createDraft').disabled=ui.busy||waiting||!mutable||open||ui.workbook?.canFinish;
+  el('attachRun').disabled=ui.busy||waiting||!active||!ui.workbook.canAttach||!open;
+  el('finishWorkbook').disabled=ui.busy||waiting||!mutable||!ui.workbook.canFinish;
+  el('retryWorkbook').disabled=ui.busy||!waiting;
+  el('endRejected').disabled=ui.busy||!pending()?.rejected||!ui.refreshed;
+  el('pendingBox').hidden=!waiting;
+  if(waiting){const p=pending();el('pendingInfo').textContent=(p.action||'建立底稿')+' · 请求 '+p.body.requestId+' · '+(p.body.expectedVersion?'原底稿版本 '+p.body.expectedVersion:'原任务 '+p.runId);}
+}
+async function act(operation){
+  if(ui.busy)return;
+  ui.busy=true;sync();message('正在核对服务端回执…');
+  try{await operation();message('操作已完成，页面显示服务端当前结果。');}
+  catch(error){message(error.message);}
+  finally{ui.busy=false;sync();}
+}
+async function showPage(runId,page){
+  const epoch=ui.epoch, viewEpoch=ui.previewEpoch;
+  const response=await fetch('/api/ai/material-runs/'+encodeURIComponent(runId)+'/pages/'+encodeURIComponent(page.pageId),{headers:headers(),cache:'no-store'});
+  if(!response.ok){clearPreview();const error=await response.json();hideSensitive();throw Error(error.code+'：'+error.message);}
+  const blob=await response.blob();
+  if(epoch!==ui.epoch||viewEpoch!==ui.previewEpoch)return;
+  if(ui.previewUrl)URL.revokeObjectURL(ui.previewUrl);
+  ui.previewUrl=URL.createObjectURL(blob);el('preview').src=ui.previewUrl;el('preview').hidden=false;
+  el('previewCaption').textContent='任务 '+runId+' · 材料 '+page.materialId+' 第 '+page.pageNo+' 页 · 页图 SHA256 '+page.pageHash;
+  el('original').scrollIntoView({behavior:'smooth'});
+}
+function pageButton(runId,page){const button=node('button','材料 '+page.materialId+' 第 '+page.pageNo+' 页');button.onclick=()=>act(()=>showPage(runId,page));return button;}
+function renderTask(data){
+  hideTask();ui.task=data;
+  el('taskState').textContent='任务状态 '+data.status+' · 任务版本 '+data.version+' · '+(data.freshness||'尚无当前报告');
+  const visible=data.freshness==='CURRENT'&&data.status==='SUCCEEDED';
+  el('result').textContent=JSON.stringify(visible?data:{...data,report:null,result:null},null,2);
+  if(visible)for(const page of (data.report||data.result)?.pages||[])el('pages').append(pageButton(data.runId,page));
+  if(ui.pendingOpen?.rejected&&ui.pendingOpen.runId===data.runId)ui.refreshed=true;
+  sync();
+}
+function table(headers,rows){
+  const result=node('table'),head=node('tr');
+  for(const name of headers)head.append(node('th',name));result.append(head);
+  for(const values of rows){const row=node('tr');for(const value of values)row.append(node('td',value));result.append(row);}
+  return result;
+}
+function selectCandidate(){
+  el('reviewValue').value='';el('reviewReason').value='';el('decision').value='CONFIRM_VALUE';el('reviewValue').disabled=false;
+  const book=ui.workbook;
+  const candidate=book?.currentReport?.candidates.find(item=>item.candidateId===el('candidateId').value);
+  const latest=(book?.currentReviews||[]).find(note=>note.candidateId===candidate?.candidateId);
+  el('candidateDetail').textContent=candidate?JSON.stringify({machineCandidate:candidate,latestHumanReview:latest||null},null,2):'';
+  el('decision').options[2].disabled=!latest||latest.decision==='WITHDRAW';sync();
+}
+function renderWorkbook(data){
+  hideWorkbook();
+  const fresh=data.freshness==='CURRENT'&&!!data.currentReport;
+  ui.workbook=fresh?data:{...data,currentReport:null,currentReviews:[],history:[]};
+  el('workbookId').value=data.workbookId;
+  el('workbookState').textContent=(labels[data.status]||data.status)+' · 底稿版本 '+data.workbookVersion+' · 当前 runId '+data.currentRunId;
+  el('reviewNotice').hidden=false;
+  el('reviewNotice').textContent=data.status==='HANDOFF_READY'?'本底稿已完成；后续应另开底稿，正式业务仍在业务系统办理。':fresh?'逐个打开原图核对，机器原候选与人工解释分开显示。':'来源已失效或尚未取得查看许可，机器和人工正文已隐藏；可用 OPEN 草稿关联同案的新成功材料任务。';
+  if(fresh){
+    const comparisons=(data.comparisons||[]).map(row=>[labels[row.field],labels[row.status],text(row.expectedValue),(row.observedValues||[]).join('、')||'未知']);
+    el('comparisons').append(table(['字段','人工派生结果','可信交付值','原件读法'],comparisons));
+    const details=node('details');details.append(node('summary','比较理由与正式事实来源'),node('pre',JSON.stringify(data.comparisons||[],null,2)));el('comparisons').append(details);
+    const rows=[];
+    for(const candidate of data.currentReport.candidates||[]){
+      const effective=(data.effectiveCandidates||[]).find(item=>item.candidateId===candidate.candidateId);
+      rows.push([labels[candidate.field]+' · 第 '+candidate.pageNo+' 页',text(candidate.value)+' / '+labels[candidate.legibility],effective?.reviewed?text(effective.value)+' / '+labels[effective.decision]:'尚无有效人工判断']);
+      const option=node('option',labels[candidate.field]+' · 材料 '+candidate.materialId+' 第 '+candidate.pageNo+' 页 · '+candidate.candidateId);option.value=candidate.candidateId;el('candidateId').append(option);
+    }
+    el('candidates').append(table(['本轮候选','机器原候选','当前人工解释'],rows));
+    el('reviewHistory').textContent=JSON.stringify(data.history||[],null,2);
+  }
+  el('runHistory').textContent=JSON.stringify(data.runHistory||[],null,2);
+  for(const draft of data.drafts||[]){
+    const row=node('div');row.className='card';row.append(node('strong',labels[draft.status]),node('small','草稿 '+draft.draftId+' · 来源 '+draft.sourceRunId+(draft.receivedRunId?' · 新轮 '+draft.receivedRunId:'')));
+    if(fresh&&draft.visible!==false)row.append(node('p','原因：'+draft.reason),node('p','要求：'+draft.instruction));
+    else row.append(node('small','当前仅显示关联元信息，草稿正文不可见。'));
+    el('drafts').append(row);
+    if(draft.status==='OPEN'){const option=node('option',draft.draftId);option.value=draft.draftId;el('attachDraft').append(option);}
+  }
+  el('finishHint').textContent=data.canFinish?'当前条件齐全，可填写完成理由。':'尚不能完成：请处理全部候选人工判断、两字段差异及 OPEN 草稿。';
+  selectCandidate();sync();
+}
+function assertPendingContext(p){if(p.context!==context())throw Error('该请求属于原登录与公司，请回到原会话重试。');}
+async function loadWorkbook(){
+  const id=required(el('workbookId').value,'底稿编号');hideWorkbook();
+  const data=await api('/api/ai/review-workbooks/'+encodeURIComponent(id));renderWorkbook(data);
+  ui.refreshed=!!pending()&&pending().workbookId===data.workbookId;
+}
+async function sendPending(){
+  const p=pending();if(!p)throw Error('没有待确认的原动作');assertPendingContext(p);
+  try{
+    const path=p.action?'/api/ai/review-workbooks/'+encodeURIComponent(p.workbookId)+'/'+p.action:'/api/ai/material-runs/'+encodeURIComponent(p.runId)+'/workbooks';
+    const receipt=await api(path,p.body);
+    ui.pendingReview=null;ui.pendingOpen=null;ui.refreshed=false;
+    renderWorkbook({...receipt,freshness:'PENDING_VIEW',currentReport:null,drafts:[],runHistory:[]});
+    await loadWorkbook();
+  }catch(error){if(p===pending())p.rejected=!!error.status&&error.status<500&&error.status!==408;throw error;}
+}
+async function startReview(action,values){
+  if(pending())throw Error('请先处理原动作回执');
+  const book=ui.workbook;
+  if(!book||book.workbookId!==el('workbookId').value.trim())throw Error('请先查询当前底稿');
+  ui.pendingReview={action,workbookId:book.workbookId,context:context(),body:{requestId:crypto.randomUUID(),expectedVersion:book.workbookVersion,...values}};
+  ui.refreshed=false;await sendPending();
+}
+// 登录与公司变化清掉旧正文。Token 只在 ui 对象中，页图 Blob URL 及时释放。
+el('login').onclick=()=>act(async()=>{
+  ui.epoch++;ui.token='';hideSensitive();
+  const form={tenantCode:el('tenant').value.trim(),username:el('username').value.trim(),password:el('password').value};el('password').value='';
+  const response=await fetch('/lesson-api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(form),cache:'no-store'});
+  const data=await response.json();if(!response.ok)throw Error(data.message||'登录失败');
+  ui.token=data.data.accessToken;ui.loginName=form.tenantCode+'|'+form.username;
+});
+el('logout').onclick=()=>{
+  ui.epoch++;ui.token='';ui.loginName='';ui.pendingCreate=null;ui.pendingControl=null;ui.pendingOpen=null;ui.pendingReview=null;ui.refreshed=false;hideSensitive();
+  for(const id of ['password','reviewValue','reviewReason','draftReason','draftInstruction','newRunId','selectionReason','finishReason'])el(id).value='';
+  message('本页会话已清空。');sync();
+};
+el('company').onchange=()=>{ui.epoch++;hideSensitive();sync();};
+el('runId').oninput=()=>{hideTask();sync();};el('workbookId').oninput=()=>{hideWorkbook();sync();};
+el('requestId').value=crypto.randomUUID();
+el('newRequest').onclick=()=>{
+  if(ui.pendingCreate&&!ui.pendingCreate.confirmed&&!ui.pendingCreate.rejected){message('原材料提交尚未确认，请保留请求号重试。');return;}
+  ui.pendingCreate=null;el('requestId').value=crypto.randomUUID();message('已准备新材料请求；原任务保持原样。');
+};
+el('create').onclick=()=>act(async()=>{
+  if(!ui.pendingCreate)ui.pendingCreate={context:context(),body:{requestId:el('requestId').value,caseId:el('case').value.trim(),expectedCaseVersion:Number(el('caseVersion').value),materialIds:el('materialIds').value.split(',').map(x=>x.trim()).filter(Boolean),question:el('question').value}};
+  assertPendingContext(ui.pendingCreate);
+  let data;
+  try{data=await api('/api/ai/material-runs',ui.pendingCreate.body);}
+  catch(error){ui.pendingCreate.rejected=!!error.status&&error.status<500&&error.status!==408;throw error;}
+  ui.pendingCreate.confirmed=true;el('runId').value=data.runId;renderTask(data);
+});
+el('query').onclick=()=>act(async()=>{const id=required(el('runId').value,'材料任务编号');hideTask();renderTask(await api('/api/ai/material-runs/'+encodeURIComponent(id)));});
+for(const action of ['cancel','continue'])el(action).onclick=()=>act(async()=>{
+  const runId=el('runId').value.trim();if(!ui.task||ui.task.runId!==runId)throw Error('请先查询该任务');
+  if(!ui.pendingControl)ui.pendingControl={action,runId,context:context(),body:{requestId:crypto.randomUUID(),expectedVersion:ui.task.version}};
+  const p=ui.pendingControl;assertPendingContext(p);if(p.action!==action||p.runId!==runId)throw Error('请先重试原任务控制动作');
+  await api('/api/ai/material-runs/'+encodeURIComponent(runId)+'/'+action,p.body);ui.pendingControl=null;
+  renderTask(await api('/api/ai/material-runs/'+encodeURIComponent(runId)));
+});
+el('openWorkbook').onclick=()=>act(async()=>{
+  if(pending())throw Error('请先处理原动作');
+  if(!ui.task||ui.task.status!=='SUCCEEDED'||ui.task.freshness!=='CURRENT')throw Error('请先查询当前成功材料任务');
+  ui.pendingOpen={runId:ui.task.runId,context:context(),body:{requestId:crypto.randomUUID()}};await sendPending();
+});
+el('loadWorkbook').onclick=()=>act(loadWorkbook);el('retryWorkbook').onclick=()=>act(sendPending);
+el('endRejected').onclick=()=>{
+  if(!pending()?.rejected||!ui.refreshed)return;
+  ui.pendingReview=null;ui.pendingOpen=null;ui.refreshed=false;message('已结束明确拒绝的原操作，请基于当前底稿重新核对后提交。');sync();
+};
+el('candidateId').onchange=selectCandidate;
+el('decision').onchange=()=>{el('reviewValue').disabled=el('decision').value!=='CONFIRM_VALUE';if(el('reviewValue').disabled)el('reviewValue').value='';};
+el('candidatePage').onclick=()=>act(async()=>{
+  const book=ui.workbook;const candidate=book.currentReport.candidates.find(item=>item.candidateId===el('candidateId').value);
+  const page=book.currentReport.pages.find(item=>item.pageId===candidate.pageId);await showPage(book.currentRunId,page);
+});
+el('saveReview').onclick=()=>act(()=>{
+  const candidateId=required(el('candidateId').value,'候选'),decision=el('decision').value;
+  const latest=(ui.workbook.currentReviews||[]).find(note=>note.candidateId===candidateId);
+  return startReview('review',{candidateId,decision,value:decision==='CONFIRM_VALUE'?required(el('reviewValue').value,'人工核对值'):null,
+    reason:required(el('reviewReason').value,'判断理由'),expectedPreviousReviewId:latest?.reviewId||null});
+});
+el('createDraft').onclick=()=>act(()=>startReview('draft',{reason:required(el('draftReason').value,'补件原因'),instruction:required(el('draftInstruction').value,'具体补件要求')}));
+el('attachRun').onclick=()=>act(()=>startReview('attach',{draftId:required(el('attachDraft').value,'OPEN 草稿'),newRunId:required(el('newRunId').value,'新成功材料任务编号'),selectionReason:required(el('selectionReason').value,'采用理由')}));
+el('finishWorkbook').onclick=()=>act(()=>startReview('finish',{reason:required(el('finishReason').value,'完成理由')}));
+window.addEventListener('pagehide',()=>{ui.token='';clearPreview();});sync();
+</script>
+</html>

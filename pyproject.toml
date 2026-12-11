@@ -1,0 +1,87 @@
+[project]
+name = "qinghe-ai-16"
+version = "0.1.0"
+description = "清禾售后 AI 课程：LangChain 专业 Agent 与 LangGraph 协作流程"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi==0.163.1",
+  "uvicorn[standard]==0.54.0",
+  "pydantic==2.14.3",
+  "pydantic-settings==2.16.3",
+  "httpx==0.28.1",
+  "langchain==1.5.0",
+  "langchain-openai==1.8.0",
+  "langgraph==1.2.22",
+  "langgraph-checkpoint-postgres==3.2.1",
+  "psycopg[binary,pool]==3.3.9",
+  "sqlalchemy[asyncio]==2.1.8",
+  "alembic==1.20.1",
+  "structlog==26.1.0",
+  "cryptography==50.0.2",
+  "pycryptodome==4.4.0",
+  "prometheus-client==0.26.0",
+  "sse-starlette==3.7.0",
+]
+
+# Day8只安装主依赖和默认dev组。其他能力到对应课时再启用。
+[project.optional-dependencies]
+rag = [
+  "markdown-it-py==4.3.0",
+  "tiktoken==0.14.0",
+  "langchain-text-splitters==1.1.3",
+  "langchain-milvus==0.3.3",
+  "pymilvus>=2.6,<2.7",
+  "rank-bm25==0.2.2",
+  "jieba==0.42.1",
+  "boto3==1.44.3",
+]
+materials = [
+  "pillow==13.0.0",
+  "pypdfium2==5.15.2",
+  "python-multipart==0.0.33",
+  "boto3==1.44.3",
+  "psutil==7.2.2",
+]
+# OCR为独立服务，本组安装HTTP上传客户端依赖，不将Paddle运行时混入AI进程。
+ocr = ["python-multipart==0.0.33"]
+# 云端转写通过提供方SDK适配，课堂Day8不启用，也不下载离线语音模型。
+asr = ["dashscope==2.1.0", "python-multipart==0.0.33"]
+# Rerank使用明确HTTP协议适配，不假设与聊天/向量接口同一路径。
+rerank = ["httpx==0.28.1"]
+
+[dependency-groups]
+dev = [
+  "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
+  "respx==0.23.1",
+  "ruff==0.17.5",
+  "mypy==2.4.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+  "integration: 需要专用数据库和Java契约服务",
+  "live_model: 会产生真实模型请求，必须显式选择",
+]
+addopts = "-m 'not live_model'"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["app"]
+check_untyped_defs = true
+no_implicit_optional = true
+
+[tool.uv]
+required-version = ">=0.12.24,<0.14"
+package = false
+
