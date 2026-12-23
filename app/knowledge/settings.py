@@ -56,7 +56,7 @@ class KnowledgeSettings(BaseSettings):
             or (self.object_bucket in {".", ".."})
         ):
             raise AppError("KNOWLEDGE_CONFIG_INVALID", "请指定 Java 存放知识文件的私有桶", 503)
-        # 本地演示允许明确指定的私网 VM 使用 HTTP。模型调用仍要求 HTTPS。
+        # 本地联调允许明确指定的私网 VM 使用 HTTP。模型调用仍要求 HTTPS。
         allowed = {"localhost", "127.0.0.1", "::1"}
         if self.dev_vm_host:
             try:

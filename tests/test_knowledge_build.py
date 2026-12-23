@@ -18,7 +18,7 @@ from app.knowledge.settings import digest
 from app.knowledge.worker import run_once
 
 
-class TeachingIO:
+class FakeKnowledgeIO:
     """Java、MinIO、Embedding 与 Milvus 的确定性替身；任务和片段仍实际写入 PostgreSQL。"""
 
     def __init__(self):
@@ -105,7 +105,7 @@ class TeachingIO:
 
 def test_parser_overlap_locations_and_review():
     """参数: 无。返回: 检查长段确实有重叠，连续重复字符与中文行号能还原到同一原文。"""
-    io = TeachingIO()
+    io = FakeKnowledgeIO()
     raw = ("# 处理规则\r\n\r\n" + "甲乙丙丁" * 290 + "\r\n\n## 第二节\n单独处理").encode()
     source = {**io.fixed, "sourceHash": hashlib.sha256(raw).hexdigest(), "sourceSize": len(raw)}
     text, chunks = parse_document(raw, source)
@@ -129,7 +129,7 @@ def test_parser_overlap_locations_and_review():
 @pytest.mark.integration
 async def test_build_replay_preview_repair_and_report(store):
     """参数: 隔离测试库。返回: 验证从 Java 送审到回传可恢复，索引修复不会再次调用模型。"""
-    io = TeachingIO()
+    io = FakeKnowledgeIO()
     service = BuildService(store, io)
     command = binding(io.fixed)
     uid = command["buildId"]
@@ -172,7 +172,7 @@ async def test_build_replay_preview_repair_and_report(store):
 @pytest.mark.integration
 async def test_expired_owner_and_withdrawn_source(store):
     """参数: 隔离测试库。返回: 任务只允许一位领取者；撤回后不得计算向量或进入审核。"""
-    io = TeachingIO()
+    io = FakeKnowledgeIO()
     service = BuildService(store, io)
     command = binding(io.fixed)
     await service.submit(command)
@@ -216,7 +216,7 @@ def test_build_ingress_rejects_before_processing():
 @pytest.mark.integration
 async def test_withdraw_during_embedding_only_records_charge(store):
     """参数: 隔离测试库。返回: 已发送的两块资料撤回后，保留实际费用，不能拿迟到的向量发布。"""
-    io = TeachingIO()
+    io = FakeKnowledgeIO()
     service = BuildService(store, io)
     command = binding(io.fixed)
     await service.submit(command)
@@ -244,7 +244,7 @@ async def test_unknown_batch_manual_retry_preserves_prior_budget(store):
     """参数: 隔离测试库。返回: 手动重试允许新一轮尝试，原来回执不明的预留费用仍存在。"""
     from app.knowledge.vectors import EmbeddingError
 
-    io = TeachingIO()
+    io = FakeKnowledgeIO()
     normal_embed = io.embed
     service = BuildService(store, io)
     ref = binding(io.fixed)
@@ -280,7 +280,7 @@ async def test_unknown_batch_manual_retry_preserves_prior_budget(store):
 @pytest.mark.integration
 async def test_stopping_worker_saves_inflight_batch(store):
     """参数: 隔离测试库。返回: 正常停机等在途向量结算完成，接手后只补索引。"""
-    io = TeachingIO()
+    io = FakeKnowledgeIO()
     normal_embed = io.embed
     service = BuildService(store, io)
     ref = binding(io.fixed)
@@ -305,7 +305,7 @@ async def test_stopping_worker_saves_inflight_batch(store):
 @pytest.mark.integration
 async def test_invalid_vector_keeps_cost_and_rolls_back_entire_batch(store):
     """参数: 隔离测试库。返回: 模型已计费但第二条向量损坏，整批都不会进入 PostgreSQL 或索引。"""
-    io = TeachingIO()
+    io = FakeKnowledgeIO()
     normal = io.embed
     service = BuildService(store, io)
     ref = binding(io.fixed)
@@ -330,7 +330,7 @@ async def test_invalid_vector_keeps_cost_and_rolls_back_entire_batch(store):
 
 def test_long_sentences_use_real_boundaries():
     """参数: 无。返回: 对照售后连续规则，确认短句在句尾切分且文本覆盖连续。"""
-    io = TeachingIO()
+    io = FakeKnowledgeIO()
     raw = (
         "# 边界\n" + "".join(f"第{i}条规则只说明接收检测，不承诺免费理赔。" for i in range(180))
     ).encode()

@@ -10,7 +10,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from app.errors import AppError
 from app.graphs.case_brief import investigate, verify_report
-from tests.case_investigation.offline_model import ClassroomModel as OfflineModel
+from tests.case_investigation.offline_model import OfflineModel as OfflineModel
 
 BASIS = "a" * 64
 TIME = "2026-11-21T08:00:00+00:00"
@@ -24,9 +24,9 @@ def case_receipt(code: str) -> dict:
         "case-context": [("CASE:1", "case.status", "OPEN")],
         "case-blockers": [
             ("REFUND:1", "refund.status", "UNKNOWN"),
-            ("REFUND:1", "refund.refundNo", "DEMO-1"),
+            ("REFUND:1", "refund.refundNo", "SANDBOX-1"),
         ],
-        "delivery-chain": [("DELIVERY:1", "delivery.serialNo", "DEMO-SN")],
+        "delivery-chain": [("DELIVERY:1", "delivery.serialNo", "SANDBOX-SN")],
     }
     facts = [
         {
@@ -54,8 +54,8 @@ def case_receipt(code: str) -> dict:
     }
 
 
-class ClassroomModel(OfflineModel):
-    """测试驱动器。正常时使用教师可启动的模型；错误模式覆盖可控的模型回执。"""
+class OfflineModel(OfflineModel):
+    """测试驱动器。正常时使用离线模型；错误模式覆盖可控的模型回执。"""
 
     calls: int = 0
     mode: str = "success"
@@ -99,7 +99,7 @@ class ClassroomModel(OfflineModel):
         return result
 
 
-class ClassroomJava:
+class OfflineJava:
     """受控工具端。保存进来的工具名与案件依据，方便断言发起了哪些真实调用。"""
 
     def __init__(self, *, change_on_publish=False, empty_delivery=False):
@@ -141,8 +141,8 @@ def complete_case_receipt(code, *, empty_delivery=False):
     return receipt
 
 
-class RecordJava(ClassroomJava):
-    """新主图的完整快照替身；旧知识测试仍可独立使用ClassroomJava。"""
+class RecordJava(OfflineJava):
+    """新主图的完整快照替身；旧知识测试仍可独立使用OfflineJava。"""
 
     async def tool(self, code, run_id, grant_id, operation, basis, trace):
         """参数: 固定案件工具请求。返回: 与当前目录一致的完整快照。"""
@@ -218,7 +218,7 @@ def queued_run(question="这笔退款如何办理？"):
     return {
         "run_id": uuid4(),
         "question": question,
-        "trace_id": "classroom",
+        "trace_id": "offline",
         "grant": {"grantId": str(uuid4())},
         "model_config": {"provider": "scripted", "maxOutputTokens": 1500},
     }
@@ -226,7 +226,7 @@ def queued_run(question="这笔退款如何办理？"):
 
 async def test_real_graph_reads_java_and_replays_confirmed_model():
     """参数: 无。返回: 无，通过断言确认查询范围、模型调用次数和证据回放。"""
-    db, java, model = MemoryLedger(), RecordJava(), ClassroomModel()
+    db, java, model = MemoryLedger(), RecordJava(), OfflineModel()
     run = queued_run("退款现在怎样？目前是哪件药品、批号是多少？")
     await investigate(db, java, model, run)
     assert java.tools == ["case-context", "case-blockers", "delivery-chain"]
@@ -251,7 +251,7 @@ async def test_real_graph_reads_java_and_replays_confirmed_model():
 )
 async def test_bad_model_never_publishes(mode, code):
     """参数: 模拟错误类型、预期错误码。返回: 无，通过断言确认没有误发布或重复调用。"""
-    db, java, model = MemoryLedger(), RecordJava(), ClassroomModel(mode=mode)
+    db, java, model = MemoryLedger(), RecordJava(), OfflineModel(mode=mode)
     run = queued_run()
     with pytest.raises(AppError) as failure:
         await investigate(db, java, model, run)
@@ -268,7 +268,7 @@ async def test_bad_model_never_publishes(mode, code):
 
 async def test_java_basis_changes_between_answer_and_publication():
     """参数: 无。返回: 无，通过断言确认案件依据在模型答复后变化时会阻止发布。"""
-    db, java, model = MemoryLedger(), RecordJava(change_on_publish=True), ClassroomModel()
+    db, java, model = MemoryLedger(), RecordJava(change_on_publish=True), OfflineModel()
     with pytest.raises(AppError) as failure:
         await investigate(db, java, model, queued_run())
     assert failure.value.code == "BASIS_CHANGED" and db.report is None
@@ -277,7 +277,7 @@ async def test_java_basis_changes_between_answer_and_publication():
 async def test_empty_delivery_does_not_block_other_findings():
     """参数: 无。返回: 测试结果；无交付记录仍能提供退款事实，明确标注交付资料缺失。"""
     db, java = MemoryLedger(), RecordJava(empty_delivery=True)
-    await investigate(db, java, ClassroomModel(), queued_run("退款如何，发货了吗？"))
+    await investigate(db, java, OfflineModel(), queued_run("退款如何，发货了吗？"))
     assert java.tools[-1] == "delivery-chain"
     assert "当前没有可核实的交付记录" in db.report["warning"]
 
@@ -305,7 +305,7 @@ async def test_agent_selects_next_tool_from_new_facts(has_delivery_problem, expe
                     )
             return receipt
 
-    db, java, model = MemoryLedger(), CaseDesk(), ClassroomModel()
+    db, java, model = MemoryLedger(), CaseDesk(), OfflineModel()
     await investigate(db, java, model, queued_run("下一步应该怎么办？"))
     assert java.tools == ["case-context", "case-blockers"] + (
         ["delivery-chain"] if has_delivery_problem else []
@@ -315,7 +315,7 @@ async def test_agent_selects_next_tool_from_new_facts(has_delivery_problem, expe
 
 async def test_one_model_turn_can_select_two_tools():
     """参数: 无。返回: 同一回复选择两个只读工具时，每个结果带独立调用号交给下一轮。"""
-    db, java, model = MemoryLedger(), RecordJava(), ClassroomModel(mode="parallel")
+    db, java, model = MemoryLedger(), RecordJava(), OfflineModel(mode="parallel")
     await investigate(db, java, model, queued_run("哪台机器要处理？"))
     assert java.tools == ["case-context", "case-blockers", "delivery-chain"]
     assert model.calls == 3 and db.report is not None
@@ -334,7 +334,7 @@ async def test_resume_langgraph_node_does_not_duplicate_paid_step():
                 raise ConnectionError("回归测试：在模型下一轮之前中断")
             return reply
 
-    db, java, model = MemoryLedger(), InterruptedJava(), ClassroomModel()
+    db, java, model = MemoryLedger(), InterruptedJava(), OfflineModel()
     run, saver = queued_run(), InMemorySaver()
     with pytest.raises(ConnectionError, match="中断"):
         await investigate(db, java, model, run, checkpointer=saver)

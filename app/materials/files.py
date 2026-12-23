@@ -28,7 +28,7 @@ def render_material(raw, descriptor):
     if not isinstance(descriptor.get("materialId"), str) or not descriptor["materialId"]:
         raise AppError("MATERIAL_SOURCE_INVALID", "原件缺少固定材料编号", 422)
     if descriptor.get("materialType") != "NAMEPLATE":
-        raise AppError("MATERIAL_TYPE_UNSUPPORTED", "本节只处理药品外盒标签", 422)
+        raise AppError("MATERIAL_TYPE_UNSUPPORTED", "当前流程只处理药品外盒标签", 422)
     signatures = {
         "image/png": b"\x89PNG\r\n\x1a\n",
         "image/jpeg": b"\xff\xd8\xff",

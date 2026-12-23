@@ -85,7 +85,7 @@ function modeNote() {
     : "同步复习在本次请求中等待调查。等待超过时限可用原编号继续查询，不用再次提交。";
 }
 function investigationPath() {
-  return byId("mode").value === "background" ? "/lesson-api/background-investigations" : "/lesson-api/investigations";
+  return byId("mode").value === "background" ? "/workbench-api/background-investigations" : "/workbench-api/investigations";
 }
 function originalNumber() {
   const value = byId("requestId").value.trim();
@@ -164,7 +164,7 @@ byId("loginForm").onsubmit = event => {
   perform(async current => {
     const password = byId("password").value;
     byId("password").value = "";
-    const data = await requestData("/lesson-api/login", {method:"POST", headers:{"Content-Type":"application/json"},
+    const data = await requestData("/workbench-api/login", {method:"POST", headers:{"Content-Type":"application/json"},
       body:JSON.stringify({tenantCode:byId("tenant").value.trim(), username:byId("username").value.trim(), password})});
     if (current === sequence) { token = data.accessToken; message("已登录，请填写公司和案件号。"); }
   });

@@ -60,12 +60,12 @@ def check_identity(receipt, run, run_id):
 
 
 def check_source(source, *, product=True):
-    """参数: Java 固定原件描述。返回: 无，限制本节只识读一至三份小型标签原件。"""
+    """参数: Java 固定原件描述。返回: 无，限制当前流程只识读一至三份小型标签原件。"""
     if any(key not in source for key in SOURCE_FIELDS):
         raise JavaClientError("MATERIAL_PROTOCOL_INVALID", "原件描述缺少固定字段", 502)
     positive_id(source["materialId"])
     if product and source["materialType"] != "NAMEPLATE":
-        raise AppError("MATERIAL_TYPE_UNSUPPORTED", "本节只支持药品外盒标签 NAMEPLATE 材料", 422)
+        raise AppError("MATERIAL_TYPE_UNSUPPORTED", "当前流程只支持药品外盒标签 NAMEPLATE 材料", 422)
     if type(source["sourceSize"]) is not int or not 0 < source["sourceSize"] <= (
         MAX_BYTES if product else 20 * 1024 * 1024
     ):

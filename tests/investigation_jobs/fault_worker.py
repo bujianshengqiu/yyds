@@ -1,4 +1,4 @@
-"""调试故障启动器：仅对指定独立演示任务中断一次进程，正式Worker没有故障开关。"""
+"""调试故障启动器：仅对指定独立联调任务中断一次进程，正式Worker没有故障开关。"""
 
 import argparse
 import asyncio
@@ -16,8 +16,8 @@ from app.jobs.store import JobStore
 from app.jobs.worker import run_claimed
 
 
-async def demonstrate(run_id: str, mode: str) -> None:
-    """参数: 已排队的独立演示任务及中断位置。返回: 故障未触发时正常退出，否则进程以73退出。
+async def simulate_fault(run_id: str, mode: str) -> None:
+    """参数: 已排队的独立联调任务及中断位置。返回: 故障未触发时正常退出，否则进程以73退出。
 
     after-dispatch仅模拟“已经登记外发，但无确定回执”的保守判断窗口，不真实请求模型。
     after-confirmation会真实调用一次模型，明确响应先保存，随后在图进度保存前中断。
@@ -35,7 +35,7 @@ async def demonstrate(run_id: str, mode: str) -> None:
             and response is None
         ):
             print(
-                f"runId={run_id} 已保存DISPATCHED，尚未实际请求模型；演示保守UNKNOWN。", flush=True
+                f"runId={run_id} 已保存DISPATCHED，尚未实际请求模型；联调保守UNKNOWN。", flush=True
             )
             os._exit(73)
         return response
@@ -61,7 +61,7 @@ async def demonstrate(run_id: str, mode: str) -> None:
         async with investigation_resources() as resources:
             store = require_jobs(resources)
             async with await psycopg.AsyncConnection.connect(store.dsn, row_factory=dict_row) as db:
-                # 必须显式指定独立任务，禁止从队列随意取另一人的任务进行故障演示。
+                # 必须显式指定独立任务，禁止从队列随意取另一人的任务进行故障联调。
                 row = await (
                     await db.execute(
                         """UPDATE ai16_investigation.job SET status='RUNNING',lease_owner=%s,
@@ -72,19 +72,19 @@ async def demonstrate(run_id: str, mode: str) -> None:
                     )
                 ).fetchone()
             if row is None:
-                raise RuntimeError("指定任务必须是QUEUED；请停止正常案件Worker再新建独立演示任务")
+                raise RuntimeError("指定任务必须是QUEUED；请停止正常案件Worker再新建独立联调任务")
             await run_claimed(row, resources)
 
 
 def main() -> None:
     """参数: 命令行--run-id与--mode。返回: 无；仅启动一次指定任务，不执行全队列恢复。"""
-    parser = argparse.ArgumentParser(description="指定任务的Worker故障演示；不要用于调试既有案件")
+    parser = argparse.ArgumentParser(description="指定任务的Worker故障联调；不要用于调试既有案件")
     parser.add_argument("--run-id", type=UUID, required=True)
     parser.add_argument("--mode", choices=("after-dispatch", "after-confirmation"), required=True)
     options = parser.parse_args()
     # 与正式Worker保持同一数据库IO方式，故障只发生在明确选择的账本边界。
     factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
-    asyncio.run(demonstrate(str(options.run_id), options.mode), loop_factory=factory)
+    asyncio.run(simulate_fault(str(options.run_id), options.mode), loop_factory=factory)
 
 
 if __name__ == "__main__":

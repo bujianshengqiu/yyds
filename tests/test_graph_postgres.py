@@ -16,8 +16,8 @@ from app.graphs.case_brief import investigate
 from app.persistence.checkpoints import for_run
 from app.schemas.run import CreateRunRequest
 from app.worker import run_one
-from tests.test_graph_case_brief import BASIS, ClassroomModel, RecordJava
-from tests.test_storage_day01 import employee, expire_lease
+from tests.test_graph_case_brief import BASIS, OfflineModel, RecordJava
+from tests.test_investigation_storage import employee, expire_lease
 
 
 class InterruptedJava(RecordJava):
@@ -41,7 +41,7 @@ def test_paid_call_replay_and_encrypted_checkpoints_across_workers(store):
 
 async def run_interrupted_investigation(store):
     """参数: 临时 PostgreSQL 仓储。返回: 无；走一遍真正的图保存、退出、接管和发布。"""
-    question = "CLASSROOM-PRIVATE-SENTINEL 这笔退款下一步怎么处理？"
+    question = "OFFLINE-PRIVATE-SENTINEL 这笔退款下一步怎么处理？"
     body = CreateRunRequest(requestId=uuid4(), caseId="38", question=question)
     snapshot = {"provider": "scripted", "name": "offline", "maxOutputTokens": 700}
     created, _ = await store.create(employee(), body, snapshot, "pg-graph-test")
@@ -56,7 +56,7 @@ async def run_interrupted_investigation(store):
     runtime = SimpleNamespace(
         store=store,
         business=InterruptedJava(),
-        model=ClassroomModel(),
+        model=OfflineModel(),
         model_snapshot=snapshot,
         checkpoint_key=SecretStr(base64.b64encode(os.urandom(32)).decode()),
     )
@@ -108,5 +108,5 @@ async def run_interrupted_investigation(store):
         ).fetchall()
     assert len(history) > 2 and any("aes" in row["type"] for row in blobs)
     raw = json.dumps(history, default=str).encode() + b"".join(bytes(row["blob"]) for row in blobs)
-    for private_value in (b"CLASSROOM-PRIVATE-SENTINEL", b"DEMO-1", grant["grantId"].encode()):
+    for private_value in (b"OFFLINE-PRIVATE-SENTINEL", b"SANDBOX-1", grant["grantId"].encode()):
         assert private_value not in raw

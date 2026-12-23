@@ -575,7 +575,7 @@ def verify_report(state: Investigation) -> dict:
     # 2. 逐条核对“办案发现”和“下一步建议”引用的证据，再核对必答事项是否答全。
     check_citations(report, evidence, state["required"], state["actions"])
 
-    # 3. 本节只核对一笔退款；状态与原流水必须同来源同版本，缺字段不能当作查无记录。
+    # 3. 当前流程只核对一笔退款；状态与原流水必须同来源同版本，缺字段不能当作查无记录。
     refund = check_single_refund(evidence)
     # 4. 明显的自相矛盾先拒绝；最终展示仍由确定规则生成，不能靠关键词穷举保证语义正确。
     check_unconfirmed_refunds(report, evidence)
@@ -622,7 +622,7 @@ def check_citations(report: dict, evidence: dict, required: list, actions: list)
 
 def check_single_refund(evidence: dict) -> dict | None:
     """参数: 本次实际取到的字段证据。返回: 唯一退款的状态及引用；没有退款字段时返回 None。"""
-    # 1. 本节只覆盖单笔退款；多笔、多版本不挑一笔发布，逐笔结论留待后续迭代扩展。
+    # 1. 当前流程只覆盖单笔退款；多笔、多版本不挑一笔发布，逐笔结论留待后续迭代扩展。
     states, numbers = [], []
     for label, fact in evidence.items():
         if fact["fieldPath"] in {"refund.status", "refund.lookupResult"}:
@@ -633,7 +633,7 @@ def check_single_refund(evidence: dict) -> dict | None:
         return None  # 这是不涉及退款的通用案件；不是“已经查询且没有退款记录”。
     if len(states) != 1:
         raise AppError(
-            "REPORT_REFUND_SCOPE_UNSUPPORTED", "本节需要唯一退款状态或明确的查无记录回执", 422
+            "REPORT_REFUND_SCOPE_UNSUPPORTED", "当前流程需要唯一退款状态或明确的查无记录回执", 422
         )
     status_label, status_fact = states[0]
     status = status_fact["value"]
@@ -643,7 +643,7 @@ def check_single_refund(evidence: dict) -> dict | None:
             raise AppError("REPORT_REFUND_SOURCE_INVALID", "查无记录回执不能混入原退款号", 422)
         return {"status": status, "evidenceIds": [status_label]}
     if status not in {"UNKNOWN", "SUCCEEDED"}:
-        raise AppError("REPORT_REFUND_SCOPE_UNSUPPORTED", "本节暂只核查待核或成功的唯一退款", 422)
+        raise AppError("REPORT_REFUND_SCOPE_UNSUPPORTED", "当前流程暂只核查待核或成功的唯一退款", 422)
 
     # 3. 状态与原号是完整的一组事实。没有同版原号时明确失败，不把它降成可选引用。
     if len(numbers) != 1:
@@ -664,7 +664,7 @@ def check_single_refund(evidence: dict) -> dict | None:
 def render_refund_report(report: dict, evidence: dict, refund: dict, required: list) -> None:
     """参数: 已校验草稿、证据、唯一退款事实与必答事项。返回: 无；替换可发布文案，原稿仍在账本。"""
     # 1. 不论模型用“入账”“收妥”或其他说法，最终资金结论只由结构化状态决定。
-    # 这是本节单退款报告的明确取舍：保留 Agent 自主取证，发布时不信任任何自由段落。
+    # 这是当前流程单退款报告的明确取舍：保留 Agent 自主取证，发布时不信任任何自由段落。
     texts = {
         "UNKNOWN": "退款最终结果待核；请财务按原流水核对，暂不重复发起退款。",
         "SUCCEEDED": "渠道记录退款成功；这不保证银行卡的实际入账时间。",

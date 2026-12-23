@@ -34,7 +34,8 @@ class Settings(BaseSettings):
     )
     pg_host: str = "127.0.0.1"
     pg_port: int = Field(default=5432, ge=1, le=65535)
-    pg_database: str = "qinghe_ai_course"
+    pg_database: str = "qinghe_ai"
+    pg_schema: str = "qh_investigation"
     pg_user: str = "postgres"
     pg_password: SecretStr
     pg_sslmode: str = "prefer"
@@ -118,10 +119,11 @@ async def resources(state=None, *, for_worker: bool = False, configure_model=con
     model_settings = ModelSettings(_env_file=env_file())
     if state is None:
         state = SimpleNamespace()
-    # API 把受理的任务写入 ai16_day01，Worker 从同一 schema 领取。两边连到不同库就看不到同一队列。
+    # API 把受理的任务写入配置的业务 schema，Worker 从同一 schema 领取。两边连到不同库就看不到同一队列。
     state.store = Store(
         settings.database_dsn(),
         settings.state_aes_key_base64.get_secret_value(),
+        schema=settings.pg_schema,
         max_active_runs=settings.max_active_runs_per_user,
         max_model_calls=settings.agent_max_model_calls,
         max_tool_calls=settings.agent_max_tool_calls,

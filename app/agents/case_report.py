@@ -21,7 +21,7 @@ facts 每行是证据短号、原记录、字段、值及允许用途。sourceVe
 nextActions 从 allowedActions 选，写明业务岗位并引用准许用于建议的证据。没有待办可以为空。
 退款 UNKNOWN 必须按同一原流水核对：CONTACT_FINANCE_FOR_REFUND_RECONCILIATION、FINANCE_OPERATOR，
 同时引用该退款状态和已有退款号。区分未确认和已到账；区分材料技术检查和人工复核。
-本节只支持唯一一笔 UNKNOWN 或 SUCCEEDED 退款，状态和非空原退款号须同来源同版本。
+当前流程只支持唯一一笔 UNKNOWN 或 SUCCEEDED 退款，状态和非空原退款号须同来源同版本。
 没有退款字段不能猜成查无记录；NOT_FOUND 只采用工具明确给出的 refund.lookupResult。
 自由描述只是草稿，程序会从已核验字段生成最终退款文案；引用、必答事项和允许动作仍必须完整。
 不得替任何人退款、复核或出库。"""

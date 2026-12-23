@@ -75,7 +75,7 @@ def knowledge_tables(store):
     if missing:
         raise AppError(
             "KNOWLEDGE_SCHEMA_NOT_READY",
-            "请在当前 AI 数据库执行 sql/day02/knowledge.sql 和 sql/day02/search.sql，缺表 "
+            "请在当前 AI 数据库执行 sql/knowledge/knowledge.sql 和 sql/knowledge/search.sql，缺表 "
             + ", ".join(sorted(missing)),
             503,
         )
@@ -93,5 +93,5 @@ def review_tables(store):
             (store.schema, sorted(required)),
         ).fetchall()
     if required != {row["tablename"] for row in rows}:
-        raise AppError("REVIEW_SCHEMA_NOT_READY", "请在当前AI数据库执行 sql/day05/review.sql", 503)
+        raise AppError("REVIEW_SCHEMA_NOT_READY", "请在当前AI数据库执行 sql/review/review.sql", 503)
     return sorted(required)

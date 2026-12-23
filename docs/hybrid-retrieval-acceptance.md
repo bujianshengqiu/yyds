@@ -1,7 +1,6 @@
 # 混合检索验收说明
 
-本次实现位于三端的 `course17-day05` 分支。Python通过正常合并继承既有 `c81d4f9` 的最新注释，
-没有覆盖既有分支。Service保持七步、LangGraph保持四节点；知识检索在原工具节点按需执行。
+Service保持七步、LangGraph保持四节点；知识检索在原工具节点按需执行。
 
 ## 已完成的真实环境准备
 
@@ -15,14 +14,14 @@ Milvus 2.6.17新增独立集合 `qh_knowledge_bailian_v4_1536_hybrid_v2`。
 | 资料 | 版本ID/版本号 | buildId | 片段数 |
 | --- | --- | --- | --- |
 | W20售后材料登记指引 | 7 / V2 | ac7b2f92-383f-428b-a909-73960e5f5427 | 4 |
-| W20调试演示用 | 8 / V5 | 3212c41d-0374-4950-9cec-abdc0ea7ae49 | 4 |
+| W20调试联调用 | 8 / V5 | 3212c41d-0374-4950-9cec-abdc0ea7ae49 | 4 |
 | W20退款处理中说明与例外 | 9 / V2 | 038f865a-1be7-408c-a153-cc04e1bd1bae | 5 |
 
 全部使用 `KB_BAILIAN_HYBRID_V2`，构建READY、回报ACKED、审核PUBLISHED。
 各份原件字节及SHA256与原发布版本相同；只新增版本和索引，不替换业务内容。
 未操作既有阶段预留案例，未推进案件52的退款、交付或结案。
 
-## 页面演示
+## 页面联调
 
 启动Java IAM、Business、Gateway，本项目案件调查API、知识构建Worker和前端。
 API启动入口 `app.investigation_main:app`，知识Worker入口 `app.knowledge.worker`。

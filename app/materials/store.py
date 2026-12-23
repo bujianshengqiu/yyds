@@ -62,7 +62,7 @@ def readiness(store):
         for column, kind in columns.items()
     ):
         raise AppError(
-            "MATERIAL_SCHEMA_NOT_READY", "请执行并核对 sql/day04/materials.sql 材料表迁移", 503
+            "MATERIAL_SCHEMA_NOT_READY", "请执行并核对 sql/materials/materials.sql 材料表迁移", 503
         )
     return {"materialTables": list(expected)}
 

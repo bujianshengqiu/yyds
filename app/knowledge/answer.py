@@ -44,7 +44,7 @@ class Work(TypedDict, total=False):
 
 async def investigate_knowledge(runtime, run, *, checkpointer=None):
     """参数: 进程资源、已领取的知识核查任务、图进度保存器。返回: 无，核验通过后发布到原任务。"""
-    # 学生从这里读。每个节点只完成一件事，上一节点返回的字段就是下一节点的输入。
+    # 每个节点只完成一件事，上一节点返回的字段就是下一节点的输入。
     graph = StateGraph(Work, context_schema=dict)
     steps = [
         ("case_facts", read_case),

@@ -58,7 +58,7 @@ def local_workbench(monkeypatch):
 HEADERS = {"X-Company-Id": "4", "Authorization": "Bearer employee"}
 
 
-async def test_classroom_login_and_background_flow(local_workbench):
+async def test_offline_login_and_background_flow(local_workbench):
     """参数: 本机调试应用。返回: 无，核实调试页面登录、受理、查询、取消和续权的入口及编号。"""
     fixture = local_workbench
     async with httpx.AsyncClient(
@@ -68,7 +68,7 @@ async def test_classroom_login_and_background_flow(local_workbench):
         assert form.status_code == 200 and "本人续权并继续" in form.text
         assert form.headers["cache-control"] == "no-store"
         login = await client.post(
-            "/lesson-api/login",
+            "/workbench-api/login",
             json={"tenantCode": "TEST", "username": "staff", "password": "only-test"},
         )
         assert login.json()["data"] == {"accessToken": "fixture"}
@@ -79,7 +79,7 @@ async def test_classroom_login_and_background_flow(local_workbench):
             headers={"X-Trace-Id": login.headers["X-Trace-Id"]},
             follow_redirects=False,
         )
-        base = "/lesson-api/background-investigations"
+        base = "/workbench-api/background-investigations"
         request_id = str(fixture.row["request_id"])
         submit = await client.post(
             base,
@@ -125,13 +125,13 @@ async def test_classroom_login_and_background_flow(local_workbench):
         {"origin": "null"},
     ],
 )
-async def test_classroom_rejects_untrusted_browser(local_workbench, extra):
+async def test_offline_rejects_untrusted_browser(local_workbench, extra):
     """参数: 调试应用、可疑浏览器头。返回: 无，确保禁止跨站登录并禁止缓存拒绝响应。"""
     app = local_workbench.app
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://localhost:8009"
     ) as client:
-        result = await client.post("/lesson-api/login", headers=extra, json={})
+        result = await client.post("/workbench-api/login", headers=extra, json={})
     assert result.status_code == 403 and result.headers["cache-control"] == "no-store"
     local_workbench.login_request.assert_not_awaited()
 
@@ -147,7 +147,7 @@ async def test_sync_reports_real_state_after_wait(local_workbench, monkeypatch, 
         transport=httpx.ASGITransport(app=fixture.app), base_url="http://localhost:8009"
     ) as client:
         reply = await client.post(
-            "/lesson-api/investigations",
+            "/workbench-api/investigations",
             headers=HEADERS,
             json={
                 "caseId": "38",
@@ -159,7 +159,7 @@ async def test_sync_reports_real_state_after_wait(local_workbench, monkeypatch, 
         worker.assert_called_once_with(fixture.row["run_id"])
         fixture.submit.return_value["status"] = "RUNNING"
         await client.post(
-            "/lesson-api/investigations",
+            "/workbench-api/investigations",
             headers=HEADERS,
             json={
                 "caseId": "38",
@@ -170,7 +170,7 @@ async def test_sync_reports_real_state_after_wait(local_workbench, monkeypatch, 
         worker.assert_called_once()
 
 
-async def test_classroom_cross_user_does_not_reach_control(local_workbench):
+async def test_offline_cross_user_does_not_reach_control(local_workbench):
     """参数: 临时应用。返回: 无，确保申请编号和任务编号都必须通过本人的范围检查。"""
     fixture = local_workbench
     store = fixture.app.state.store
@@ -181,7 +181,7 @@ async def test_classroom_cross_user_does_not_reach_control(local_workbench):
         transport=httpx.ASGITransport(app=fixture.app), base_url="http://localhost:8009"
     ) as client:
         reply = await client.post(
-            "/lesson-api/background-investigations/" + str(foreign_number) + "/cancel",
+            "/workbench-api/background-investigations/" + str(foreign_number) + "/cancel",
             headers=HEADERS,
         )
     assert reply.status_code == 404
@@ -190,16 +190,16 @@ async def test_classroom_cross_user_does_not_reach_control(local_workbench):
     fixture.cancel.assert_not_awaited()
 
 
-async def test_vue_api_and_classroom_have_separate_routes(local_workbench, monkeypatch):
+async def test_vue_api_and_offline_have_separate_routes(local_workbench, monkeypatch):
     """参数: 调试应用和模拟证据。返回: 确认调试按钮与正式 API 隔离，引用仍在调试页面同源读取。"""
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=production_app), base_url="http://127.0.0.1:8008"
     ) as api:
         assert (await api.get("/")).status_code == 404
-        assert (await api.post("/lesson-api/login", json={})).status_code == 404
+        assert (await api.post("/workbench-api/login", json={})).status_code == 404
         assert (await api.get("/health/live")).status_code == 200
         paths = (await api.get("/openapi.json")).json()["paths"]
-        assert "/api/ai/runs" in paths and not any(p.startswith("/lesson-api/") for p in paths)
+        assert "/api/ai/runs" in paths and not any(p.startswith("/workbench-api/") for p in paths)
 
     fixture = local_workbench
     run_id, evidence_id = fixture.row["run_id"], uuid4()
@@ -209,8 +209,8 @@ async def test_vue_api_and_classroom_have_separate_routes(local_workbench, monke
     monkeypatch.setattr(workbench.runs, "get_evidence", evidence)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=fixture.app), base_url="http://127.0.0.1:8009"
-    ) as classroom:
-        reply = await classroom.get(
+    ) as offline:
+        reply = await offline.get(
             f"/api/ai/runs/{run_id}/evidence/{evidence_id}", headers=HEADERS
         )
     assert reply.status_code == 200 and reply.json()["data"]["fieldPath"] == "refund.status"

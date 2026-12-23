@@ -146,7 +146,7 @@ async def execute_erp_fact_task(task: dict, parent_state: dict, runtime: dict) -
         raise AppError("FACT_RECEIPT_INVALID", "案件概况缺少支持的售后类型", 502)
 
     # 漂移基准：以主图load_case写回的基准为准，runtime里只是排队时的初值。
-    # 同步模式（单测/演示）下runtime可能没有basisHash，只用runtime判断会漏检；
+    # 同步模式（单测/联调）下runtime可能没有basisHash，只用runtime判断会漏检；
     # 反过来主图基准也存在，单用runtime会让"调查期间被更新"的事实逃过检测。
     expected_basis = parent_state.get("basisHash") or runtime.get("basisHash")
 

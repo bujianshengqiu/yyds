@@ -74,7 +74,7 @@ def test_native_postgres_resume_and_epoch_fence(store):
                 "expiresAt": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
             },
         )
-        run = await store.claim("teaching-worker")
+        run = await store.claim("recovery-worker")
         cfg = {"configurable": {"thread_id": str(run_id)}}
         graph = StateGraph(Sheet)
         graph.add_node("review", review)

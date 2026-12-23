@@ -7,7 +7,7 @@ import httpx
 from langchain_openai import ChatOpenAI
 
 from app.graphs.case_brief import investigate
-from tests.case_investigation.offline_model import classroom_draft
+from tests.case_investigation.offline_model import offline_draft
 from tests.test_graph_case_brief import MemoryLedger, RecordJava, queued_run
 
 
@@ -64,7 +64,7 @@ async def test_real_sdk_sends_tools_and_receives_original_provider_id():
             assert json.loads(feedback["content"])["readKind"] == "AUTHORIZED_SNAPSHOT"
             name, args, call_id, receipt_id = (
                 "InvestigationDraft",
-                classroom_draft(packet),
+                offline_draft(packet),
                 "call-report",
                 "chatcmpl-3",
             )
@@ -74,7 +74,7 @@ async def test_real_sdk_sends_tools_and_receives_original_provider_id():
                 "id": receipt_id,
                 "created": 1,
                 "object": "chat.completion",
-                "model": "classroom-qwen",
+                "model": "offline-qwen",
                 "choices": [
                     {
                         "index": 0,
@@ -99,7 +99,7 @@ async def test_real_sdk_sends_tools_and_receives_original_provider_id():
     db = ProtocolLedger()
     async with httpx.AsyncClient(transport=httpx.MockTransport(model_endpoint)) as http:
         model = ChatOpenAI(
-            model="classroom-qwen",
+            model="offline-qwen",
             api_key=uuid4().hex,
             base_url="https://ai.test/v1",
             http_async_client=http,

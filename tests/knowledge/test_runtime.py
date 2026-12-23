@@ -58,6 +58,7 @@ async def test_disabled_knowledge_needs_no_database_settings(knowledge_environme
 
 async def test_enabled_resources_never_check_run_table(knowledge_environment, monkeypatch):
     """参数: 已启用知识。返回: 启动不查案件表；退出关闭知识IO，保留调用方管理的HTTP。"""
+    monkeypatch.setenv("QH_PG_SCHEMA", "integration_knowledge")
     ready = AsyncMock(side_effect=AssertionError("知识启动不能检查案件run表"))
     monkeypatch.setattr(Store, "ready", ready)
 
@@ -77,7 +78,7 @@ async def test_enabled_resources_never_check_run_table(knowledge_environment, mo
     monkeypatch.setattr(clients.KnowledgeIO, "close", observe_close)
     async with httpx.AsyncClient() as http:
         async with runtime.knowledge_resources(knowledge_environment, http) as state:
-            assert state["store"].schema == "ai16_day01"
+            assert state["store"].schema == "integration_knowledge"
             assert state["builds"].store is state["store"]
             assert state["builds"].io is state["knowledge"]
             assert state["knowledgeBuildToken"] == "build-test-" + "b" * 32
@@ -119,7 +120,7 @@ async def test_worker_once_uses_only_knowledge_resources(knowledge_environment, 
     await worker.main(once=True)
     run_once.assert_awaited_once()
     service, owner, stop = run_once.await_args.args
-    assert service.store.schema == "ai16_day01"
+    assert service.store.schema == "qh_investigation"
     assert owner.startswith("knowledge-") and not stop.is_set()
     assert service.io.external.is_closed
     assert service.io.http.is_closed

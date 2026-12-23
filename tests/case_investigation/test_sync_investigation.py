@@ -282,7 +282,7 @@ async def run(scenario=None, mutation=None, tool_budget=3, **options):
     ],
 )
 async def test_four_business_routes(case_type, stage, tool_count):
-    """四种页面演示状态都通过同一主线，理赔无需为了凑流程查询退款。"""
+    """四种页面联调状态都通过同一主线，理赔无需为了凑流程查询退款。"""
     result, java, model = await run(JavaScenario(case_type, stage))
     assert result["report"]["progressCode"] == stage
     assert len(result["toolCalls"]) == tool_count
@@ -444,7 +444,7 @@ async def test_cannot_use_real_acceptance_evidence_to_prove_refund():
 
 
 async def test_api_registered_and_blank_question_rejected():
-    """接口按课件提供200同步路由，空白问题在IAM和模型前直接拒绝。"""
+    """接口提供200同步路由，空白问题在IAM和模型前直接拒绝。"""
     from app.investigation_main import create_app
 
     application = create_app()

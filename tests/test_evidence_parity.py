@@ -134,7 +134,7 @@ async def test_original_complaint_model_and_paid_share_survive_large_cases(count
     """参数: 同一案件的背景行数。返回: 无，验证可用业务事实不随大案历史行数变化。"""
     packet = background_receipt(count)
     store = SimpleNamespace(evidence=AsyncMock(return_value=packet["facts"]))
-    runtime = SimpleNamespace(context={"store": store, "run": {"run_id": "demo"}})
+    runtime = SimpleNamespace(context={"store": store, "run": {"run_id": "sandbox"}})
     view = await prepare_evidence({"basis": BASIS, "receipts": {"case-context": packet}}, runtime)
     result = {row["fieldPath"]: row["value"] for row in view["evidence"].values()}
     assert result == {
@@ -175,7 +175,7 @@ async def test_followup_adds_new_short_ids_and_preserves_original_citations():
     background["facts"].append(private)
     records = background["facts"] + blockers["facts"]
     store = SimpleNamespace(evidence=AsyncMock(return_value=records))
-    runtime = SimpleNamespace(context={"store": store, "run": {"run_id": "demo"}})
+    runtime = SimpleNamespace(context={"store": store, "run": {"run_id": "sandbox"}})
     state = {"basis": BASIS, "receipts": {"case-context": background}}
     first = await prepare_evidence(state, runtime)
     assert "refund.status" not in {item["fieldPath"] for item in first["evidence"].values()}
@@ -197,7 +197,7 @@ async def test_followup_adds_new_short_ids_and_preserves_original_citations():
         ("请询问财务，退款到账了吗？", False),
     ],
 )
-def test_refund_wording_in_classroom_reports(sentence, blocked):
+def test_refund_wording_in_offline_reports(sentence, blocked):
     """参数: 调试常见的省略、否定及追问。返回: 核对尚待确认的退款是否被写成确已到账。"""
     case = report_case("summary", sentence)
     if blocked:

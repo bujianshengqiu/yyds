@@ -85,7 +85,7 @@ def checkpoint_readiness(store):
         if not columns_ok or not keys_ok:
             raise AppError(
                 "CHECKPOINT_NOT_READY",
-                "请执行 sql/day01/checkpoints.sql 并核对图存档结构",
+                "请执行 sql/core/checkpoints.sql 并核对图存档结构",
                 503,
             )
 

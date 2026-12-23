@@ -19,7 +19,7 @@ from psycopg.types.json import Jsonb
 from app.errors import AppError
 from app.persistence.schema_check import check_schema
 
-GRAPH_VERSION = "ai16-day03-v1"
+GRAPH_VERSION = "ai16-case-brief-v1"
 PROMPT_VERSION = "ai16-records-v1"
 
 
@@ -96,7 +96,7 @@ class Store:
         aes_key_base64,
         lease_seconds=60,
         *,
-        schema="ai16_day01",
+        schema="qh_investigation",
         max_active_runs=3,
         max_model_calls=6,
         max_tool_calls=8,

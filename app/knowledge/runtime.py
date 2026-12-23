@@ -19,7 +19,8 @@ class KnowledgeDatabaseSettings(BaseSettings):
     )
     pg_host: str = "127.0.0.1"
     pg_port: int = Field(default=5432, ge=1, le=65535)
-    pg_database: str = "qinghe_ai_course"
+    pg_database: str = "qinghe_ai"
+    pg_schema: str = "qh_investigation"
     pg_user: str = "postgres"
     pg_password: SecretStr
     pg_sslmode: str = "prefer"
@@ -73,7 +74,7 @@ async def knowledge_resources(base_settings, http):
         store = Store(
             database.database_dsn(),
             database.state_aes_key_base64.get_secret_value(),
-            schema="ai16_day01",
+            schema=database.pg_schema,
             connect_timeout_seconds=connect_seconds,
             statement_timeout_seconds=statement_seconds,
         )

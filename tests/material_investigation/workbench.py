@@ -13,7 +13,7 @@ from app.main import create_app
 from tests.case_investigation.workbench import login
 
 app = create_app()
-app.add_api_route("/lesson-api/login", login, methods=["POST"])
+app.add_api_route("/workbench-api/login", login, methods=["POST"])
 
 
 @app.middleware("http")

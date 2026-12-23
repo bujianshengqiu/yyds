@@ -28,7 +28,7 @@ async def store():
         name = (await (await db.execute("SELECT current_database()")).fetchone())[0]
         assert name.endswith("_test"), "只能使用专用测试数据库"
         await db.execute(
-            (Path(__file__).parents[2] / "sql/course17-day07/investigation_jobs.sql").read_text(
+            (Path(__file__).parents[2] / "sql/investigation_jobs/investigation_jobs.sql").read_text(
                 encoding="utf-8"
             )
         )

@@ -38,15 +38,23 @@ if (-not $schema.paths.'/api/ai/case-investigations'.post) { throw '同步调查
 
 ## 2. 按需启用能力
 
+### 已有环境升级
+
+新部署默认使用数据库 `qinghe_ai` 和业务 schema `qh_investigation`。已有环境应在升级前显式设置 `QH_PG_DATABASE` 和 `QH_PG_SCHEMA`，分别填入原库名和存放调查、知识表的原 schema 名。API 与相关 Worker 需一致。建表脚本使用新部署名称，自定义 schema 时先核对 SQL 中的目标名称，避免误建空表。此次更新不迁移存量数据。
+
+切换版本前先排空旧调查任务，保留原版本处理旧检查点。测试库连接使用 `QH_TEST_DSN`。历史回归通过 `QH_BASELINE_REPO`、`QH_BASELINE_REF` 指定对照仓库和版本。离线工作台使用 `QH_APP_ENV=sandbox` 和 `QH_SANDBOX_MODE=true`，仅用于隔离环境。测试工作台接口前缀已统一为 `/workbench-api`，正式调查接口保持不变。
+
+### 初始化依赖
+
 先备份并检查目标库的已有结构。以下脚本路径相对于仓库根目录，按部署范围选取。已有环境先审查增量，避免重复初始化。
 
 | 范围 | 准备工作 |
 | --- | --- |
-| 基础持久化 | 配置 `QH_PG_*` 和 `QH_STATE_AES_KEY_BASE64`。空库依次检查并执行 `sql/day01/schema.sql`、`sql/day01/checkpoints.sql` |
-| 知识检索 | 依次执行 `sql/day02/knowledge.sql`、`sql/day02/search.sql`。配置 Milvus、对象存储、Embedding 和独立构建令牌，开启 `QH_KNOWLEDGE_ENABLED` |
-| 材料识读 | 同步调查从 Java 读取标准页。开启 `QH_MATERIALS_ENABLED` 和 `QH_VISION_ENABLED`，核对视觉模型及材料授权。历史材料持久化和复核流程分别使用 `sql/day04/materials.sql`、`sql/day05/review.sql` |
-| 后台调查 | 执行 `sql/course17-day07/investigation_jobs.sql`，开启 `QH_INVESTIGATION_JOBS_ENABLED`。API 和 Worker 使用相同版本、配置与状态密钥 |
-| 诊断会话与交接 | 依次核对 `sql/course17-day09/diagnosis_sessions.sql`、`sql/course17-day10/diagnosis_handoff.sql`，验收会话恢复与交接记录 |
+| 基础持久化 | 配置 `QH_PG_*` 和 `QH_STATE_AES_KEY_BASE64`。空库依次检查并执行 `sql/core/schema.sql`、`sql/core/checkpoints.sql` |
+| 知识检索 | 依次执行 `sql/knowledge/knowledge.sql`、`sql/knowledge/search.sql`。配置 Milvus、对象存储、Embedding 和独立构建令牌，开启 `QH_KNOWLEDGE_ENABLED` |
+| 材料识读 | 同步调查从 Java 读取标准页。开启 `QH_MATERIALS_ENABLED` 和 `QH_VISION_ENABLED`，核对视觉模型及材料授权。历史材料持久化和复核流程分别使用 `sql/materials/materials.sql`、`sql/review/review.sql` |
+| 后台调查 | 执行 `sql/investigation_jobs/investigation_jobs.sql`，开启 `QH_INVESTIGATION_JOBS_ENABLED`。API 和 Worker 使用相同版本、配置与状态密钥 |
+| 诊断会话与交接 | 依次核对 `sql/diagnosis_sessions/diagnosis_sessions.sql`、`sql/diagnosis_handoff/diagnosis_handoff.sql`，验收会话恢复与交接记录 |
 
 新建混合检索集合时，由部署账号执行以下命令。应用账号只授予所需集合权限。建好集合后还需构建并发布资料版本，参见[检索验收](hybrid-retrieval-acceptance.md)。
 

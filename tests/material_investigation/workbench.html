@@ -225,7 +225,7 @@ async function startReview(action,values){
 el('login').onclick=()=>act(async()=>{
   ui.epoch++;ui.token='';hideSensitive();
   const form={tenantCode:el('tenant').value.trim(),username:el('username').value.trim(),password:el('password').value};el('password').value='';
-  const response=await fetch('/lesson-api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(form),cache:'no-store'});
+  const response=await fetch('/workbench-api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(form),cache:'no-store'});
   const data=await response.json();if(!response.ok)throw Error(data.message||'登录失败');
   ui.token=data.data.accessToken;ui.loginName=form.tenantCode+'|'+form.username;
 });

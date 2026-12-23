@@ -1,8 +1,8 @@
 案件调查Agent首次有据核查
 
-本分支 `course17-day04` 对应《case-investigation-overview.md》。
+接口设计见《case-investigation-overview.md》。
 本次实现是客服在页面提交一次问题，在这一次请求中取得完整报告。
-正常路径使用真实Java接口与已配置的百炼模型，不使用演示答案。
+正常路径使用真实Java接口与已配置的百炼模型，不使用联调答案。
 
 启动与配置
 
@@ -139,6 +139,6 @@ E编号指向本轮实际来源，包含sourceKey、sourceVersion、fieldPath、
 不调用模型的自动检查：
 uv run pytest tests/case_investigation/test_sync_investigation.py -q
 
-真实页面使用配套《case-investigation-demo-guide.md》的四件独立 TD4 案例。
+真实页面使用配套《case-investigation-acceptance.md》的四件独立 TD4 案例。
 这些案例只用于进度查询，不需要再审核、收货、退款或结案，因而可以反复提问。
 每次提问会实际调用模型；只点击“查看依据”不会调用模型，也不会改变案件状态。

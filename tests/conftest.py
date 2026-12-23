@@ -15,26 +15,26 @@ from app.persistence.store import Store
 
 @pytest.fixture
 def store():
-    """参数: 从环境取得专用测试库。返回: 独立临时 schema 中的存储；只清理本次创建的课件表。"""
-    dsn = os.getenv("QH_DAY01_TEST_DSN")
+    """参数: 从环境取得专用测试库。返回: 独立临时 schema 中的存储；只清理本次创建的测试表。"""
+    dsn = os.getenv("QH_TEST_DSN")
     if not dsn:
-        pytest.skip("运行数据库集成测试需要 QH_DAY01_TEST_DSN")
+        pytest.skip("运行数据库集成测试需要 QH_TEST_DSN")
     assert conninfo_to_dict(dsn)["dbname"].endswith("_test")
     schema = "ai16_test_" + uuid4().hex
     with psycopg.connect(dsn, autocommit=True) as setup:
         assert setup.execute("SELECT current_database()").fetchone()[0].endswith("_test")
-        # 脚本按首次引入的分支存放。先建案件任务表，再建通过 run_id 引用它的知识表。
+        # 脚本按业务模块存放。先建案件任务表，再建通过 run_id 引用它的知识表。
         sql_dir = Path(__file__).resolve().parents[1] / "sql"
         for script in (
-            "day01/schema.sql",
-            "day01/checkpoints.sql",
-            "day02/knowledge.sql",
-            "day02/search.sql",
-            "day04/materials.sql",
-            "day05/review.sql",
+            "core/schema.sql",
+            "core/checkpoints.sql",
+            "knowledge/knowledge.sql",
+            "knowledge/search.sql",
+            "materials/materials.sql",
+            "review/review.sql",
         ):
             ddl = (sql_dir / script).read_text(encoding="utf-8")
-            setup.execute(ddl.replace("ai16_day01", schema))
+            setup.execute(ddl.replace("qh_investigation", schema))
     try:
         yield Store(dsn, base64.b64encode(os.urandom(32)), schema=schema)
     finally:

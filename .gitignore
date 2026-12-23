@@ -31,7 +31,7 @@ dist/
 
 .venv/
 .env
-.env.demo
+.env.sandbox
 .idea/
 .pytest_cache/
 .tmp_plan_b26.md

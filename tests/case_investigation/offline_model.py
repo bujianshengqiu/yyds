@@ -1,4 +1,4 @@
-"""显式离线替身模型。它执行相同的 LangChain 工具调用协议，输出始终标为离线演示。"""
+"""显式离线替身模型。它执行相同的 LangChain 工具调用协议，输出始终标为离线联调。"""
 
 import json
 from typing import Any
@@ -10,8 +10,8 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
 
 
-class ClassroomModel(BaseChatModel):
-    """供教师离线运行，不发送外部请求；根据本轮实际取得的证据继续选择工具或交回报告。"""
+class OfflineModel(BaseChatModel):
+    """用于离线测试，不发送外部请求；根据本轮实际取得的证据继续选择工具或交回报告。"""
 
     # 离线模型只预占固定额度，回执结算为 0。该设置来自本地模型，不接受页面或模型输出传入。
     metadata: dict[str, Any] | None = Field(
@@ -21,7 +21,7 @@ class ClassroomModel(BaseChatModel):
     @property
     def _llm_type(self) -> str:
         """参数: 无。返回: 供 LangChain 识别的离线替身模型类型。"""
-        return "ai16-classroom"
+        return "ai16-offline"
 
     def bind_tools(self, tools, **kwargs):
         """参数: 允许的工具定义、框架参数。返回: 当前可按受控工具协议回答的模型。"""
@@ -91,18 +91,18 @@ class ClassroomModel(BaseChatModel):
                         {
                             "name": "read_record",
                             "args": {"sourceKey": source},
-                            "id": "demo-" + uuid4().hex,
+                            "id": "sandbox-" + uuid4().hex,
                             "type": "tool_call",
                         }
                         for source in sources
                     ]
                 else:
-                    name, arguments = "InvestigationDraft", classroom_draft(packet)
+                    name, arguments = "InvestigationDraft", offline_draft(packet)
         if not calls:
             calls = [
-                {"name": name, "args": arguments, "id": "demo-" + uuid4().hex, "type": "tool_call"}
+                {"name": name, "args": arguments, "id": "sandbox-" + uuid4().hex, "type": "tool_call"}
             ]
-        # 虚构的 token 数会误导学生。显式给离线调用记 0，不冒充百炼的账单。
+        # 虚构的 token 数会干扰用量统计。显式给离线调用记 0，不冒充百炼的账单。
         answer = AIMessage(
             content="",
             tool_calls=calls,
@@ -111,10 +111,10 @@ class ClassroomModel(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=answer)])
 
 
-def classroom_draft(packet: dict) -> dict:
+def offline_draft(packet: dict) -> dict:
     """参数: 实际读过的字段短号和服务端规定。返回: 不含自由文案、逐笔引用的结构化草稿。"""
     # 1. 只选择已读证据；文案由正式 renderer 按这些来源生成。
-    report = classroom_report(packet)
+    report = offline_report(packet)
     observations = [
         {"code": row["code"], "evidenceIds": row["evidenceIds"]} for row in packet["mustExplain"]
     ]
@@ -151,7 +151,7 @@ def classroom_draft(packet: dict) -> dict:
     }
 
 
-def classroom_report(packet: dict) -> dict:
+def offline_report(packet: dict) -> dict:
     """参数: 已取得的实际字段、Java 要求及可建议动作。返回: 需要人工复核的离线草稿报告。"""
     facts = packet["facts"]
     by_label = {row[0]: row for row in facts}
@@ -177,7 +177,7 @@ def classroom_report(packet: dict) -> dict:
                     }
                 )
                 break
-    summary = "离线演示：已核对本案记录，请客服对照来源处理。"
+    summary = "离线联调：已核对本案记录，请客服对照来源处理。"
     for label, source, field, value, uses in facts:
         if field == "refund.status" and value == "UNKNOWN" and "NEXT_ACTION" in uses:
             related = [label]
@@ -194,7 +194,7 @@ def classroom_report(packet: dict) -> dict:
                         "evidenceIds": related,
                     }
                 )
-                summary = "离线演示：原退款结果待财务核对，当前不能确认到账。"
+                summary = "离线联调：原退款结果待财务核对，当前不能确认到账。"
     for item in observations:
         labels = [k for k in item["evidenceIds"] if "NEXT_ACTION" in by_label[k][4]]
         if item["code"] == "MATERIALS_PENDING" and labels:

@@ -74,7 +74,7 @@ async def business_error(request: Request, error: AppError) -> JSONResponse:
 
 async def database_error(request: Request, error: psycopg.Error) -> JSONResponse:
     """参数: request 是请求，error 是数据库错误。返回: HTTP 503，不含连接信息。"""
-    message = "请确认 PostgreSQL 可用，并按当前分支顺序执行 sql/day01、day02、day04、day05 的脚本"
+    message = "请确认 PostgreSQL 可用，并按当前分支顺序执行 sql/core、knowledge、materials、review 的脚本"
     return JSONResponse(
         status_code=503,
         content={
