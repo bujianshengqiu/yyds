@@ -1,6 +1,6 @@
-# 第十天：诊断辅助Agent的停止与人工交接
+# 诊断辅助Agent：停止规则与人工交接
 
-当前分支为 `course17-day10`，在Day9的同一条七步Service与四节点图上继续。
+当前分支为 `course17-day10`，在同一条七步Service与四节点图上继续，不改变既有编排结构。
 客户连续两次答“不知道”时停止无效追问；客服也可以在等待反馈时主动结束，写明理由。
 停止后按已保存记录整理背景、原问答、最后候选、待核实项与逐轮原文，不再请求模型总结。
 这是交给人工核验的排查摘要，不创建Java复核委托，不确认根因或修改正式办理状态。
@@ -14,10 +14,10 @@
 - 查看交接：`view_session`先核验当前权限和各轮来源，再`build_handoff_summary`。
   候选与待核项标明所属轮次，引用用轮次、runId、evidenceId定位；过期时隐藏正文。
 
-## 本日启动与验证
+## 本阶段启动与验证
 
-既有Day9表执行增量 `sql/course17-day10/diagnosis_handoff.sql`，只添加会话字段，不清空历史。
-课堂库本次已更新；独立环境仍按Day9建表、Day10增量的顺序操作。
+既有会话表执行增量 `sql/course17-day10/diagnosis_handoff.sql`，只添加会话字段，不清空历史。
+既有环境已更新；独立环境按会话表建表、交接增量的顺序操作。
 
 ```powershell
 uv run uvicorn app.investigation_main:app --host 127.0.0.1 --port 8008 --loop asyncio:SelectorEventLoop
@@ -28,14 +28,14 @@ Windows Java命令行启动显式加 `-Dfile.encoding=UTF-8`，避免带中文�
 
 新增SQL文件用于已有会话增量；`tests/course17_day10`分别验证停止规则、摘要来源、HTTP输入与
 真实数据库的幂等/版本/身份边界，`conftest.py`复用已有测试基础，不新增生产依赖或封装层。
-数据库测试设置 `QH_DIAGNOSIS_TEST_DSN`，只允许专用 `_test` 库；课堂业务库只执行增量SQL。
-真实页面操作与模型联调范围见配套Day10验收记录，不能用单元测试结果代替实际模型效果。
+数据库测试设置 `QH_DIAGNOSIS_TEST_DSN`，只允许专用 `_test` 库；业务库只执行增量SQL。
+真实页面操作与模型联调范围见配套人工交接验收记录，不能用单元测试结果代替实际模型效果。
 
-以下保留Day9及此前说明；其中“当前分支”均指对应阶段。
+以下保留会话阶段及此前的说明；其中“当前分支”均指对应阶段。
 
-# 第九天：诊断辅助Agent的反馈与多轮排查
+# 诊断辅助Agent：质检反馈与多轮排查
 
-当前分支为 `course17-day09`，从第八天继续增加同一诊断入口的持久会话。
+当前分支为 `course17-day09`，在既有诊断入口上增加持久会话，模型与连接配置不变。
 客服回答上一问 → 保存反馈 → 重新核对背景和资料 → 更新关注方向 → 提出未问过的问题。
 “暂时不知道”保留未知；优先关注不等于确诊。危险描述或达到四轮上限时停止自动补问。
 
@@ -56,25 +56,25 @@ Windows Java命令行启动显式加 `-Dfile.encoding=UTF-8`，避免带中文�
 ## 数据与启动
 
 在现有AI数据库执行 `sql/course17-day09/diagnosis_sessions.sql`。
-课堂虚拟机已经创建 `ai16_diagnosis.session` 与 `ai16_diagnosis.turn`；不需要重建旧表。
-模型、Embedding、知识配置沿用第八天，不增加依赖或监听端口。
+业务库已经创建 `ai16_diagnosis.session` 与 `ai16_diagnosis.turn`；不需要重建旧表。
+模型、Embedding、知识配置沿用既有设置，不增加依赖或监听端口。
 
 ```powershell
 uv run uvicorn app.investigation_main:app --host 127.0.0.1 --port 8008 --loop asyncio:SelectorEventLoop
 ```
 
 Java、前端也使用 `course17-day09`。诊断多轮不需要启动案件Worker，导入新指引时才另启知识Worker。
-配套《Day9-诊断辅助Agent反馈与多轮排查》及其assets操作清单使用独立案件68、69。
+配套的辅助诊断反馈与多轮排查验收记录及其assets操作清单使用独立案件68、69。
 查询已有会话不调用模型；重复提交同一编号且输入相同返回原轮，失败或回执不明不自动重发。
 
 `tests/course17_day09` 包含Service、真实ASGI路由、引用续读和专用PostgreSQL测试。
-数据库测试需设置 `QH_DIAGNOSIS_TEST_DSN` 指向专用测试库，不能指向课堂业务库。
+数据库测试需设置 `QH_DIAGNOSIS_TEST_DSN` 指向专用测试库，不能指向业务库。
 
-以下保留第八天及此前说明；“当前分支”“本日”均指对应阶段当时的功能。
+以下保留辅助诊断初期的说明；“当前分支”“本阶段”均指对应阶段当时的功能。
 
-# 第八天：诊断辅助Agent的型号确认与初步排查
+# 诊断辅助Agent：型号确认与初步排查
 
-当前分支为 `course17-day08`。本日新增第二个专业Agent的单轮入口，保留Day4～Day7案件调查。
+当前分支为 `course17-day08`。本阶段新增第二个专业Agent的单轮入口，保留既有案件调查链路。
 页面“智能服务 → 诊断辅助”选择药品质量投诉案件，读取可信批号和药店原反映，检索客服诊断指引，
 由百炼选择有依据的可能方向与一个安全补问。候选方向尚未证实，不自动发送消息或推进复核。
 
@@ -85,9 +85,9 @@ Java、前端也使用 `course17-day09`。诊断多轮不需要启动案件Worke
 
 `graphs/diagnosis_assist.py:execute_diagnosis` 的四节点是：
 `load_context → check_boundary → retrieve_guides → draft_advice`。
-危险描述与已完成复核先转人工；无获准资料时说明不足。正常分支复用第五天向量＋BM25＋RRF，
+危险描述与已完成复核先转人工；无获准资料时说明不足。正常分支复用向量＋BM25＋RRF 混合检索，
 模型只选当前原文中的候选句和问句；`complete_quote`核对句界，局部上下文会明确提示。
-本日程序控制读取和检索顺序，模型不自主循环调用工具；反馈、多轮候选更新在后续课程增加。
+本阶段由程序控制读取和检索顺序，模型不自主循环调用工具；质检反馈与多轮候选更新在后续迭代增加。
 
 五份新增代码分别承担API、七步Service、四节点图、请求/候选字段、固定Prompt；
 没有新增中转包装层。`tests/course17_day08`验证正常、拒绝、危险、无资料和错误引用。
@@ -102,18 +102,18 @@ uv run uvicorn app.investigation_main:app --host 127.0.0.1 --port 8008 --loop as
 ```
 
 可继续使用PyCharm“Qinghe Case Investigation API”。仅导入新资料才另启知识Worker；
-诊断本日不进入Day7案件任务队列。无需新增数据库表、Milvus集合或生产依赖。
+辅助诊断本阶段不进入案件任务队列。无需新增数据库表、Milvus集合或生产依赖。
 
-配套课件为《Day8-诊断辅助Agent型号确认与初步排查》，assets/Day8操作清单记录独立案件66
+诊断辅助型号确认与初步排查属于本阶段能力，配套 assets 操作清单记录独立案件66
 和已发布W20诊断资料。真实接口已通过百炼和引用校验；真实浏览器验收状态见配套验收记录。
 
-以下保留第七天及此前说明；其中“当前分支”指该阶段当时使用的分支。
+以下保留后台执行阶段及此前的说明；其中“当前分支”指该阶段当时使用的分支。
 
-# 第七天：在同一条调查主线上加入后台执行、取消、续权与恢复
+# 在同一条调查主线上加入后台执行、取消、续权与恢复
 
-当前分支为 `course17-day07`，已衔接最新第六天代码与注释。继续使用七步业务思路和
+当前分支已衔接材料识读阶段的代码与注释。继续使用七步业务思路和
 `load_case → decide → execute_tools → collect_report` 四节点；保留同步入口，新增后台任务入口。
-Day5 的向量＋BM25＋RRF 八步与命中优先的上下文补全、Day6 的材料六步都继续使用。
+既有向量＋BM25＋RRF 八步与命中优先的上下文补全、材料识读六步都继续使用。
 
 ## 从页面到后台
 
@@ -129,7 +129,7 @@ Worker 不保存员工 JWT，也不重新发送一个同步调查 HTTP 请求。
 ## 准备和启动
 
 在现有 AI PostgreSQL 数据库执行 `sql/course17-day07/investigation_jobs.sql`，创建
-`ai16_investigation.job` 和 `external_call`。SQL 可以重复执行，不修改 MySQL 课堂案件。
+`ai16_investigation.job` 和 `external_call`。SQL 可以重复执行，不修改 MySQL 业务案件。
 在本地 `.env` 打开 `QH_INVESTIGATION_JOBS_ENABLED=true`，API 与 Worker 使用同一配置。
 
 ```powershell
@@ -163,7 +163,7 @@ Java 单案授权仍独立到期；调试取消/租约恢复演示时应关闭�
 
 `tests/investigation_jobs` 包括任务 SQL、取消、续权、失权写入、确认回放与不明调用测试。
 `test_day06_continuity.py` 在实际四节点与混合检索链中模拟中断，确认恢复保留BM25/RRF和原文引用。
-真实 SQL 测试使用专用 `QH_JOB_TEST_DSN`，数据库名必须以 `_test` 结尾，不使用课堂案件。
+真实 SQL 测试使用专用 `QH_JOB_TEST_DSN`，数据库名必须以 `_test` 结尾，不使用业务案件。
 
 ```powershell
 uv run python -m tests.investigation_jobs.fault_worker --run-id <独立排队任务UUID> --mode after-confirmation
@@ -174,13 +174,13 @@ uv run python -m tests.investigation_jobs.fault_worker --run-id <另一独立排
 after-dispatch 在登记外发意图后、真正发出前中断，只模拟无法证明请求结果的边界，不能描述为实际调用成功。
 原页查看只重新核权取图，不再次调用模型。运行摘要变化后请创建新调查，不强行恢复不同版本的任务。
 
-以下保留前三天已经完成的能力说明；关于启动、持久化和后台行为，以本节为准。
+以下保留既有阶段已经完成的能力说明；关于启动、持久化和后台行为，以本节为准。
 
-# 第六天：同一个案件调查 Agent，按需查事实、查指引、读材料
+# 同一个案件调查 Agent：按需查事实、查指引、读材料
 
-第六天阶段基于最新第五天的主线、注释和混合检索继续实现。
-一次请求仍沿着第四天的七步 Service 和四节点 LangGraph 执行。第五天增加知识工具，
-第六天再增加材料识读工具；型号、SN和截图日期由视觉模型提取，程序比较，客服核对原页。
+材料识读阶段基于既有主线、注释和混合检索继续实现。
+一次请求仍沿着既有七步 Service 和四节点 LangGraph 执行。知识阶段增加知识工具，
+材料阶段再增加材料识读工具；型号、SN和截图日期由视觉模型提取，程序比较，客服核对原页。
 
 ## 材料能力如何接入
 
@@ -192,7 +192,7 @@ Service 第1步接受最多3份本案材料，第3步准备视觉资源；第4�
 `app/materials/investigation_reading.py:read_page` 只向视觉模型发送获准PNG和提取规则，
 不发送期望SN；`compare_material` 按原业务记录比较。同一轮复用已识读结果，跨请求不冒充缓存。
 Java持有MySQL材料登记与MinIO原件，返回固定标准页；材料本身不写PostgreSQL或Milvus。
-这两种存储继续用于第五天的知识工具。材料识读不需要单独启动Worker。
+这两种存储继续用于知识工具。材料识读不需要单独启动Worker。
 
 启用 `QH_MATERIALS_ENABLED=true`、`QH_VISION_ENABLED=true`，视觉模型使用
 `QH_VISION_MODEL=qwen3-vl-plus`；视觉Key未单独配置时复用已有聊天Key。
@@ -275,7 +275,7 @@ uv run uvicorn app.investigation_main:app --host 127.0.0.1 --port 8008 --loop as
 uv run python -m app.knowledge.worker
 ```
 
-首次准备知识库需执行 `sql/day02/knowledge.sql`、`sql/day02/search.sql`；现有课堂库已经建表时不要重复清空或重置。
+首次准备知识库需执行 `sql/day02/knowledge.sql`、`sql/day02/search.sql`；现有业务库已经建表时不要重复清空或重置。
 本次混合检索没有新增PostgreSQL表，新增的是独立Milvus集合和新的资料版本。
 知识开关是 `QH_KNOWLEDGE_ENABLED=true`；百炼向量凭据使用已有 `QH_BAILIAN_EMBEDDING_API_KEY`。
 知识调查默认120秒、最多6轮模型和6次工具查询，均在 `InvestigationSettings` 中明确声明。
@@ -288,10 +288,10 @@ uv run python -m app.knowledge.worker
 - 展开检索过程：分别看到向量候选、BM25候选、两路名次和RRF融合分。
 - 展开原文引用：核对资料名称、版本、buildId、chunkId、行号和逐字原文；不能把指引当成本笔退款成功的凭证。
 
-演示前读取案件当前状态；不推进渠道退款、复核交付或结案，也不使用前三天预留的课堂案例。
+演示前读取案件当前状态；不推进渠道退款、复核交付或结案，也不使用预留的演示案例。
 原有已发布资料需按“新版本 → 新构建 → 独立审核发布”升级；不能原地改历史buildId或只升级其中一份而漏掉其余获准资料。
 
-真实环境的已发布版本、演示问题和验收记录见 [第五天混合检索验收说明](docs/Day5-混合检索验收说明.md)。
+真实环境的已发布版本、演示问题和验收记录见 [混合检索验收说明](docs/hybrid-retrieval-acceptance.md)。
 
 ## 测试
 
@@ -304,25 +304,25 @@ uv run pytest tests/case_investigation tests/knowledge
 
 ## 历史阶段资料
 
-以下内容保留为历史参考。当前第五天入口、启动方式和阅读顺序以上文为准。
+以下内容保留为历史参考。当前知识模式入口、启动方式和阅读顺序以上文为准。
 
 # 案件调查 Agent：从主动取证到人工交接
 
-当前 `day05` 对应十四天版 Day12。`day01` 至 `day05` 是同一工程的五个连续阶段，分别对应 Day8 至 Day12。每个分支继承前一阶段，保留独立的中文提交。
+`day01` 至 `day05` 是同一工程的五个连续交付阶段，每个分支在前一阶段基础上递进，保留独立的中文提交。
 
-| 分支 | 课件 | 已实现的核心业务 | 主线入口 |
+| 分支 | 阶段 | 已实现的核心业务 | 主线入口 |
 |---|---|---|---|
-| day01 | Day8 | 只读案件调查、主动工具选择、退款状态与同笔原号核验、带出处报告 | `app/services/runs.py:create_run` → `app/graphs/case_brief.py:investigate` |
-| day02 | Day9 | 知识构建、原文与向量关联、两轮主动补查、完整小节与跨轮引用 | `app/knowledge/build_service.py`、`answer.py` |
-| day03 | Day10 | 完整记录目录、逐笔读取、多笔退款与验收覆盖、后台恢复和本人控制 | `app/graphs/case_records.py`、`app/worker.py` |
-| day04 | Day11 | 固定原件、逐页视觉识读、可信交付比较、标准页引用、双授权管理 | `app/materials/service.py`、`graph.py` |
-| day05 | Day12 | 原值与人工意见分离、补件草稿、新材料新一轮、逐项核对与交接 | `app/review/service.py`、`rules.py` |
+| day01 | 只读调查 | 只读案件调查、主动工具选择、退款状态与同笔原号核验、带出处报告 | `app/services/runs.py:create_run` → `app/graphs/case_brief.py:investigate` |
+| day02 | 知识检索 | 知识构建、原文与向量关联、两轮主动补查、完整小节与跨轮引用 | `app/knowledge/build_service.py`、`answer.py` |
+| day03 | 逐笔取证 | 完整记录目录、逐笔读取、多笔退款与验收覆盖、后台恢复和本人控制 | `app/graphs/case_records.py`、`app/worker.py` |
+| day04 | 材料识读 | 固定原件、逐页视觉识读、可信交付比较、标准页引用、双授权管理 | `app/materials/service.py`、`graph.py` |
+| day05 | 人工核对 | 原值与人工意见分离、补件草稿、新材料新一轮、逐项核对与交接 | `app/review/service.py`、`rules.py` |
 
-本工程沿用真实 Java 业务和现有任务表。课件中的独立 Demo 用来拆解思路，正式接口路径以本工程 `/docs` 为准；不会为了和 Demo 文件名一样，再创建一套任务系统或发布系统。材料识读和知识检索都是案件调查 Agent 的能力，不另算两个专业 Agent。
+本工程沿用真实 Java 业务和现有任务表。分离的独立 Demo 只用于拆解单项思路，正式接口路径以本工程 `/docs` 为准；不会为了和 Demo 文件名一样，再创建一套任务系统或发布系统。材料识读和知识检索都是案件调查 Agent 的能力，不另算两个专业 Agent。
 
 ## 人工核对的完整主线
 
-1. 先完成 Day11 材料任务，取得 SUCCEEDED 的原报告。报告中的型号、SN、页图和出处都已经固定；模型报告成功不等于材料审核通过。
+1. 先完成材料识读任务，取得 SUCCEEDED 的原报告。报告中的型号、SN、页图和出处都已经固定；模型报告成功不等于材料审核通过。
 2. 客服打开本任务的人工底稿。API分别核验 ai:case-brief 与 aftersale:operate，并确认两次返回同一租户、公司和本人；再查原请求回执、向材料服务核验当前双域查看权。系统建立一份独立的 `workbookId`，初始 `workbookVersion=1`，原任务和原报告不变。
 3. 客服打开原页，逐个候选选择确认可见值、保持未知或撤销前次意见。确认可以更正识读错误，必须填写理由；人工值另存，机器值和原件摘要不覆盖。WITHDRAW是最新的一条意见，撤销后不会自动复活更早的确认。
 4. 资料看不清或冲突无法消除时，填写补件原因与明确的拍摄要求，生成 OPEN 草稿。此时只在 AI 底稿登记，正式补件通知仍走 Java 现有业务入口。
@@ -347,14 +347,14 @@ uv run pytest tests/case_investigation tests/knowledge
 
 ## 启动与页面操作
 
-已有 Day11 环境只需在同一 PostgreSQL 数据库执行 `sql/day05/review.sql`，再重启API。首次从空库开始则按以下顺序执行：
+已有材料识读环境只需在同一 PostgreSQL 数据库执行 `sql/day05/review.sql`，再重启API。首次从空库开始则按以下顺序执行：
 
 1. `sql/day01/schema.sql`、`sql/day01/checkpoints.sql`
 2. `sql/day02/knowledge.sql`、`sql/day02/search.sql`
 3. `sql/day04/materials.sql`
 4. `sql/day05/review.sql`
 
-Day03复用前两天表，无新建表脚本。每个SQL按首次引入分支存放；不要清空课堂库或更换原加密密钥。安装命令仍是 `uv sync --extra rag --extra materials`，其余配置见下方Day11说明及 `.env.example`。本次开发没有替你在课堂业务库执行新增DDL，也没有修改本地密钥。
+该阶段复用既有表，无新建表脚本。每个SQL按首次引入分支存放；不要清空业务库或更换原加密密钥。安装命令仍是 `uv sync --extra rag --extra materials`，其余配置见下方人工交接说明及 `.env.example`。本次开发没有替你在业务库执行新增DDL，也没有修改本地密钥。
 
 API运行 `uv run uvicorn app.main:app --host 127.0.0.1 --port 8008`，案件Worker运行 `uv run python -m app.worker`。只有构建知识资料时才需要额外启动知识Worker。新材料识读开关控制新受理和执行；关闭后，已存在任务仍保留当前查看与撤权所需的Java客户端。
 
@@ -376,17 +376,17 @@ uv run uvicorn tests.material_investigation.workbench:app --host 127.0.0.1 --por
 
 ## 自动化验收范围
 
-外部Java和模型采用明确的协议替身；PNG/PDF解析、LangGraph、PostgreSQL存储和加密检查点使用真实实现。测试覆盖同号并发、旧版本覆盖、事务回滚、跨人跨案、旧来源失效、历史正文过滤、迟到模型响应、调用未知、候选遗漏与完整补件交接。另有HTTP整合测试直接使用Day11真实图产出的报告，进入人工核对并完成交接，确认机器结果和任务版本始终不变。
+外部Java和模型采用明确的协议替身；PNG/PDF解析、LangGraph、PostgreSQL存储和加密检查点使用真实实现。测试覆盖同号并发、旧版本覆盖、事务回滚、跨人跨案、旧来源失效、历史正文过滤、迟到模型响应、调用未知、候选遗漏与完整补件交接。另有HTTP整合测试直接使用材料识读真实图产出的报告，进入人工核对并完成交接，确认机器结果和任务版本始终不变。
 
-设置专用、名称以 `_test` 结尾的 `QH_DAY01_TEST_DSN` 后执行 `uv run pytest`。测试只在随机隔离schema中运行；不要使用课堂业务库作为测试库。两项可选历史项目对照测试还需要显式提供旧项目路径，未配置时跳过。自动化通过不代表已经使用当前Java进程和真实百炼模型做过现场演示。
+设置专用、名称以 `_test` 结尾的 `QH_DAY01_TEST_DSN` 后执行 `uv run pytest`。测试只在随机隔离schema中运行；不要使用业务库作为测试库。两项可选历史项目对照测试还需要显式提供旧项目路径，未配置时跳过。自动化通过不代表已经使用当前Java进程和真实百炼模型做过现场演示。
 
-下面保留Day11及之前阶段的具体流程，便于逐步回看。
+下面保留人工核对及之前阶段的具体流程，便于逐步回看。
 
 # 案件调查 Agent：材料识读与药品核对
 
-`day04` 对应十四天版 Day11，继承前三天的任务、知识检索与案件事实调查。新增的是同一 Agent 的材料能力，没有新增独立的业务 Agent，也没有另建任务队列。
+`day04` 阶段继承既有的任务、知识检索与案件事实调查。新增的是同一 Agent 的材料能力，没有新增独立的业务 Agent，也没有另建任务队列。
 
-## 本日主线怎样阅读
+## 本阶段主线怎样阅读
 
 1. `app/api/materials.py` 接收案件、当前案件版本和一至三份材料编号。`app/materials/service.py:create_run` 先确认本人身份，再把固定输入与原任务同事务登记。
 2. `authorize_pair` 分别申请标签原件和正式交付事实的许可。每拿到一份先落库，不能因另一份超时就丢掉已经发出的授权。
@@ -398,10 +398,10 @@ uv run uvicorn tests.material_investigation.workbench:app --host 127.0.0.1 --por
 
 必须理解的文件是 service、graph、files、rules，以及 store 中保存固定来源和页面的 SQL。客户端固定请求格式、应用装配与检查点驱动可在理清主线后阅读。新增 materials 模块是为了把原件下载、真实媒体处理、视觉提示词、普通比较规则和存储分别放在能直接找到的位置；不是在每一步外面再套转发层。
 
-## 在已有环境增加本日能力
+## 在已有环境增加本阶段能力
 
-- 安装项目已经声明的依赖：`uv sync --extra rag --extra materials`。保留 rag，避免同步环境时移除前一天的依赖。
-- 在原 PostgreSQL 数据库中执行 `sql/day04/materials.sql`。前三天的 SQL 保留，不能删除重建课堂表。新脚本增加固定材料输入、授权分项和标准页三张表，并有中文注释。
+- 安装项目已经声明的依赖：`uv sync --extra rag --extra materials`。保留 rag，避免同步环境时移除既有阶段的依赖。
+- 在原 PostgreSQL 数据库中执行 `sql/day04/materials.sql`。既有阶段的 SQL 保留，不能删除重建业务表。新脚本增加固定材料输入、授权分项和标准页三张表，并有中文注释。
 - 按 `.env.example` 增加 `QH_MATERIALS_ENABLED=true`、`QH_VISION_ENABLED=true`，设置视觉模型和 Java 实际材料桶、MinIO 地址。视觉 Key 留空时复用聊天 Key；不要把空示例覆盖本地已配密码或密钥。
 - Java 必须已经开启材料授权功能，IAM、Business 正常运行，所选案件有真实原订单/交付依据。材料先通过现有业务页面上传和技术检查，使用 NAMEPLATE 的 PNG/JPEG/PDF，每份不超过 5 MiB、合计最多六页。
 - 继续运行 `uv run uvicorn app.main:app --host 127.0.0.1 --port 8008` 和 `uv run python -m app.worker`。不启动额外材料 Worker。
@@ -420,15 +420,15 @@ uv run uvicorn tests.material_investigation.workbench:app --host 127.0.0.1 --por
 
 取消先失效本地执行代次，再逐份撤回授权；续权只续原材料清单；换新图片必须新建请求。测试覆盖双授权只成功一份、回执不明、当前范围收窄、PDF全部页、图像摘要变化、模型回执回放和发布前事实变化。
 
-自动化测试的 Java/模型外部回执使用协议替身，PNG/PDF是真实解析，数据库集成使用专用 `_test` 库临时 schema。没有因这些测试而修改课堂数据、发送真实视觉请求或自动审批材料。
+自动化测试的 Java/模型外部回执使用协议替身，PNG/PDF是真实解析，数据库集成使用专用 `_test` 库临时 schema。没有因这些测试而修改业务数据、发送真实视觉请求或自动审批材料。
 
 下面保留此前阶段的流程和启动说明。
 
 # 案件调查 Agent：逐笔取证与可靠后台执行
 
-`day03` 对应十四天版课程的 Day10，继承案件调查与知识能力。这一天把“找到一条事实”推进到“完整调查本案的每条必要记录”，并讲清 API、Worker、授权、数据库和恢复怎样共同完成一次任务。
+`day03` 阶段继承案件调查与知识能力，把“找到一条事实”推进到“完整调查本案的每条必要记录”，并讲清 API、Worker、授权、数据库和恢复怎样共同完成一次任务。
 
-## 本日案件调查主线
+## 本阶段案件调查主线
 
 1. 客服提交本案问题。API核对本人身份，用稳定请求编号登记任务，并取得Java单案许可。
 2. Worker凭租约领取任务，取得同一依据下的完整获准快照。程序按来源记录与版本建立目录，不把未读取的目录项当成已经核实的结论。
@@ -469,7 +469,7 @@ uv run uvicorn tests.material_investigation.workbench:app --host 127.0.0.1 --por
 
 模型根据已读证据决定提交报告或换词补查，最多两轮检索；每次仍受同一案件与知识范围约束。最后核对结论引用、原文完整句界、案例事实与知识适用范围。查询历史引用使用本任务已经保存的全部成功检索回执，不重新搜索，也不因补查而丢失第一轮出处。
 
-这里是结合案件事实的知识报告。没有获准的发布资料时不查询向量、不编造知识引用，报告明确知识缺失；案件事实仍可说明。它与课件中只问知识的独立实验入口不同，不另建一套发布系统。
+这里是结合案件事实的知识报告。没有获准的发布资料时不查询向量、不编造知识引用，报告明确知识缺失；案件事实仍可说明。它与说明文档中只问知识的独立实验入口不同，不另建一套发布系统。
 
 | 执行步骤 | 文件 | 阅读重点 |
 |---|---|---|
@@ -483,7 +483,7 @@ uv run uvicorn tests.material_investigation.workbench:app --host 127.0.0.1 --por
 
 ## 本阶段新增启动步骤
 
-安装已声明的知识依赖：`uv sync --extra rag`。在已有任务数据库继续执行 `sql/day02/knowledge.sql`、`sql/day02/search.sql`；不要重建 Day8 的已有表。
+安装已声明的知识依赖：`uv sync --extra rag`。在已有任务数据库继续执行 `sql/day02/knowledge.sql`、`sql/day02/search.sql`；不要重建既有阶段的已有表。
 
 在 `.env` 开启 `QH_KNOWLEDGE_ENABLED=true`，配置 Java 与 AI 约定的独立构建 Token、Java 知识资料桶、MinIO 来源地址、Milvus 地址以及对应 Embedding Key。百炼索引使用 `KB_BAILIAN_V1` 与 `text-embedding-v4`，其 Key 填在 `QH_BAILIAN_EMBEDDING_API_KEY`；不能因为聊天 Key 已填，就假定该独立配置也已经填写。
 
@@ -497,7 +497,7 @@ uv run python -m app.knowledge.worker
 
 下面保留原案件核查的启动与阅读方式。新阶段的验收还包括：第一轮和第二轮引用都可查看、重复查询或第三轮提前拒绝、同名标题不混节、撤回/换版不能沿旧范围继续、恢复不重复产生已确认费用。
 
-本工程沿用已有 API、数据库和 Worker；这些底座已经存在，不必在第一天同时理解。先看“工具选择 → 取回事实 → 再选择工具或形成结论”这条业务主线，Day10 再展开后台可靠性。
+本工程沿用已有 API、数据库和 Worker；这些底座已经存在，不必同时理解。先看“工具选择 → 取回事实 → 再选择工具或形成结论”这条业务主线，后台可靠性另有专章展开。
 
 ## 从需求到代码
 
@@ -510,7 +510,7 @@ uv run python -m app.knowledge.worker
 | 核对证据与最终报告 | `app/graphs/case_brief.py` | 字段、来源记录和版本配套；未知退款不能变成成功 |
 | 展示当前可查看的结果 | `app/services/runs.py:get_run` | 重新核对当前人的查看范围，查报告不再次调模型 |
 
-本日重点是单笔退款的有据核查。原记录中的验收通过与退款到账是两个不同事实；退款流水号存在也不能证明款项到账。模型负责主动调查，最终可发布的退款状态由已经核实的事实决定。多笔退款的逐笔覆盖在 `day03` 展开。
+本阶段重点是单笔退款的有据核查。原记录中的验收通过与退款到账是两个不同事实；退款流水号存在也不能证明款项到账。模型负责主动调查，最终可发布的退款状态由已经核实的事实决定。多笔退款的逐笔覆盖在 `day03` 展开。
 
 必须理解业务主线、工具与证据关联、报告判断。连接池、配置装配、加密与框架启动先理解用途即可，之后再逐项展开。
 
@@ -518,7 +518,7 @@ uv run python -m app.knowledge.worker
 
 1. 使用 Python 3.12，在仓库根目录执行 `uv sync`。
 2. 参照 `.env.example` 配置本地 `.env`。API 与 Worker 必须使用同一数据库、密钥和模型配置；已有配置保留原值。
-3. 在 PostgreSQL 的课程数据库执行 `sql/day01/schema.sql` 和 `sql/day01/checkpoints.sql`。已有这些表时不要重复重建。
+3. 在 PostgreSQL 的业务数据库执行 `sql/day01/schema.sql` 和 `sql/day01/checkpoints.sql`。已有这些表时不要重复重建。
 4. 启动真实 Java IAM、Business、Gateway 和前端。
 5. 两个终端分别执行：
 
@@ -538,18 +538,18 @@ uv run pytest -q
 uv run ruff check app tests
 ```
 
-不配置测试库时数据库集成用例会明确跳过。要验证真实 SQL，设置 `QH_DAY01_TEST_DSN` 指向名称以 `_test` 结尾的专用 PostgreSQL 测试库；每个用例创建独立临时 schema，并仅清理自己创建的表。不要指向课堂业务库。
+不配置测试库时数据库集成用例会明确跳过。要验证真实 SQL，设置 `QH_DAY01_TEST_DSN` 指向名称以 `_test` 结尾的专用 PostgreSQL 测试库；每个用例创建独立临时 schema，并仅清理自己创建的表。不要指向业务库。
 
 应验证：明确成功有对应来源；未决退款保留未知；跨流水或跨版本拼接被拒绝；漏读状态不能得出成功；同一请求重试不重复受理；取消和恢复不能使迟到响应覆盖当前结果。真实模型效果还需要配置真实 API Key 后另行验收，自动测试不代表模型准确率。
 
-## 分支与课程
+## 分支与阶段说明
 
-| 分支 | 课件 | 本阶段能力 |
+| 分支 | 阶段 | 本阶段能力 |
 |---|---|---|
-| day01 | Day8 | 案件调查入门、主动工具调用与有据结论 |
-| day02 | Day9 | 共享知识构建、检索补查与原文引用 |
-| day03 | Day10 | 正式案件接入、逐笔调查与后台可靠性 |
-| day04 | Day11 | 图片及 PDF 识读、原页定位与设备核对 |
-| day05 | Day12 | 人工核对、补件新轮与调查交接 |
+| day01 | 只读调查 | 案件调查基础、主动工具调用与有据结论 |
+| day02 | 知识检索 | 共享知识构建、检索补查与原文引用 |
+| day03 | 逐笔取证 | 正式案件接入、逐笔调查与后台可靠性 |
+| day04 | 材料识读 | 图片及 PDF 识读、原页定位与设备核对 |
+| day05 | 人工核对 | 人工核对、补件新轮与调查交接 |
 
 后续分支在前一阶段基础上递进；该表说明目标顺序，不表示当前 `day03` 已包含后续全部功能。

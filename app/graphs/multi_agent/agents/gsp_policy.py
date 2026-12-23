@@ -1,15 +1,14 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """GSP知识子Agent（gsp_policy）：只做知识检索，不查Java事实、不看材料。
 
 封装 app/knowledge/investigation_search.py 的 search_for_investigation：
 模型只提出检索词（query），检索、范围过滤、融合排序都由既有实现完成。
 子Agent不把检索长文本带回主图，只输出policyQuotes（逐字引文+证据编号），
-避免父图context被知识原文撑爆——这是子图“内部消化长文本”的教学示例。
+避免父图context被知识原文撑爆——这是子图"内部消化长文本"的工程实践。
 """
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 
@@ -21,10 +20,8 @@ from langchain_core.messages import (
     messages_from_dict,
     messages_to_dict,
 )
-from openai import APIError
-from pydantic import ValidationError
 
-from app.errors import AppError
+from app.clients.model_client import invoke_with_fallback
 from app.jobs.store import fingerprint
 from app.mcp_gateway.registry import call_tool, validate_call
 from app.prompts.case_investigation import KNOWLEDGE_TOOL
@@ -151,17 +148,19 @@ async def execute_gsp_policy_task(task: dict, parent_state: dict, runtime: dict)
         if saved_answer is not None:
             answer = messages_from_dict(saved_answer)[0]
         else:
-            try:
-                async with asyncio.timeout(runtime["modelTimeout"]):
-                    answer = await model.ainvoke(sub_state["messages"])
-            except TimeoutError as error:
-                raise AppError("MODEL_TIMEOUT", "子Agent模型响应超时", 504) from error
-            except APIError as error:
-                raise AppError(
-                    "MODEL_UNAVAILABLE", "百炼模型暂时不可用，请核对配置或稍后重试", 503
-                ) from error
+            # 主通道超时/429/5xx时切备用模型重试一次；未配置备用通道时错误码不变。
+            answer = await invoke_with_fallback(
+                runtime,
+                model,
+                sub_state["messages"],
+                node="gsp_policy",
+                call_key=call_key,
+                timeout_message="子Agent模型响应超时",
+            )
             if job_store is not None:
-                await job_store.confirm_call(runtime["jobRow"], call_key, messages_to_dict([answer]))
+                await job_store.confirm_call(
+                    runtime["jobRow"], call_key, messages_to_dict([answer])
+                )
         if not isinstance(answer, AIMessage):
             return build_result("FAILED", ["模型答复类型异常"])
         if answer.invalid_tool_calls:
@@ -181,9 +180,9 @@ async def execute_gsp_policy_task(task: dict, parent_state: dict, runtime: dict)
             except (KeyError, PermissionError, ValueError):
                 return build_result("FAILED", ["检索参数不符合契约"])
             receipt = await call_tool(call["name"], call["args"], sub_state, runtime)
-            sub_state["knowledgeReceipts"].append(receipt)
-            if "retrievals" in receipt:
-                sub_state["retrievals"].extend(receipt["retrievals"])
+            # 回执登记只做一次：call_tool底层（search_for_investigation -> record_search_result）
+            # 已经把原始回执写进state["knowledgeReceipts"]、把检索轨迹写进state["retrievals"]。
+            # 这里再append一次同一个回执，合并多轮检索时就会把同一份原文算两遍，引文翻倍。
             sub_state["messages"].append(
                 ToolMessage(
                     content=json.dumps(receipt, ensure_ascii=False),

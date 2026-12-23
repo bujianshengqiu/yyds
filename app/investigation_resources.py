@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx
 
-from app.clients.model_client import ModelSettings, build_model
+from app.clients.model_client import ModelSettings, build_fallback_model, build_model
 from app.investigation_settings import InvestigationSettings, environment_file
 from app.jobs.store import JobStore, fingerprint
 from app.knowledge.runtime import KnowledgeDatabaseSettings, knowledge_resources
@@ -52,6 +52,9 @@ async def investigation_resources():
     ) as http:
         # 知识资源负责正文与向量库；下方单独准备案件任务库，两类Worker职责不同。
         async with knowledge_resources(settings, http) as knowledge:
+            # 备用通道：只在配置了 QH_FALLBACK_MODEL_NAME 时创建，默认None不改变现有行为。
+            # 创建客户端本身不发请求、不产生费用；主通道正常时它一次也不会被调用。
+            fallback_model = build_fallback_model(model_settings, settings)
             resources = {
                 **knowledge,
                 "settings": settings,
@@ -59,6 +62,9 @@ async def investigation_resources():
                 "model": build_model(model_settings),
                 "modelName": model_settings.name,
                 "modelTimeout": model_settings.timeout_seconds,
+                "fallbackModel": fallback_model,
+                # 只记录模型名用于日志，不记录备用通道密钥或地址。
+                "fallbackModelName": getattr(settings, "fallback_model_name", "") or None,
                 "visionModel": vision,
                 "debugTimeoutSeconds": debug_timeout_seconds,
             }

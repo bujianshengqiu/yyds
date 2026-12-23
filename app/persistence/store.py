@@ -116,7 +116,7 @@ class Store:
         """
         # schema 会写进连接配置。只接受合法的专用名称，防止把调查表放进公共 schema。
         if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", schema) or schema in {"app", "public"}:
-            raise ValueError("请使用 Day01 独立的数据库 schema")
+            raise ValueError("请使用调查专用的独立数据库 schema")
         self.dsn = dsn
         self.schema = schema
         # 问题、证据和报告都要用同一把配置密钥解密，启动时先检查其是否符合 AES-256 长度。

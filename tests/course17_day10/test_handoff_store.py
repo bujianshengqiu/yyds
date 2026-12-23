@@ -17,7 +17,7 @@ pytestmark = pytest.mark.integration
 
 
 def handoff_payload(version):
-    """参数: 页面当前版本。返回: 与真实API相同的结束申请，不使用课堂账号。"""
+    """参数: 页面当前版本。返回: 与真实API相同的结束申请，不使用调试账号。"""
     return {
         "requestId": str(uuid4()),
         "expectedVersion": version,

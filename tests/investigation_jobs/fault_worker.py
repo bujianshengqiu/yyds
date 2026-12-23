@@ -1,4 +1,4 @@
-"""课堂故障启动器：仅对指定独立演示任务中断一次进程，正式Worker没有故障开关。"""
+"""调试故障启动器：仅对指定独立演示任务中断一次进程，正式Worker没有故障开关。"""
 
 import argparse
 import asyncio
@@ -78,7 +78,7 @@ async def demonstrate(run_id: str, mode: str) -> None:
 
 def main() -> None:
     """参数: 命令行--run-id与--mode。返回: 无；仅启动一次指定任务，不执行全队列恢复。"""
-    parser = argparse.ArgumentParser(description="指定任务的Worker故障演示；不要用于课堂既有案件")
+    parser = argparse.ArgumentParser(description="指定任务的Worker故障演示；不要用于调试既有案件")
     parser.add_argument("--run-id", type=UUID, required=True)
     parser.add_argument("--mode", choices=("after-dispatch", "after-confirmation"), required=True)
     options = parser.parse_args()

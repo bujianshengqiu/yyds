@@ -1,4 +1,4 @@
-"""用真实 PostgreSQL 账本、加密检查点与正式 Worker 接续同一案件。模型与 Java 采用课堂样本。"""
+"""用真实 PostgreSQL 账本、加密检查点与正式 Worker 接续同一案件。模型与 Java 采用调试样本。"""
 
 import asyncio
 import base64

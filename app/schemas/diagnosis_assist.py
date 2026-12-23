@@ -91,7 +91,7 @@ class HypothesisChoice(BaseModel):
 
 
 class FollowupSelection(BaseModel):
-    """Day9模型输出协议；程序按选中的编号回填原句，转换成页面沿用的诊断报告。"""
+    """多轮追问模型输出协议；程序按选中的编号回填原句，转换成页面沿用的诊断报告。"""
 
     model_config = ConfigDict(extra="forbid", strict=True)
     hypotheses: list[HypothesisChoice] = Field(max_length=3)

@@ -2,7 +2,7 @@
 
 from app.errors import AppError
 
-# 按 PostgreSQL 类型归并列名，学生可以与 sql/day01/schema.sql 对照。
+# 按 PostgreSQL 类型归并列名，可与 sql/day01/schema.sql 对照。
 COLUMN_GROUPS = {
     "run": {
         "uuid": "run_id request_id predecessor_run_id",

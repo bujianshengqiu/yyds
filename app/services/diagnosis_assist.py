@@ -76,7 +76,7 @@ async def check_diagnosis_permission(request, trace_id, resources) -> dict:
 async def authorize_diagnosis(request, identity, trace_id, resources, *, run_id=None) -> dict:
     """参数: 合法请求、可信身份及资源。返回: 本轮runtime；单案授权不交给模型或浏览器。"""
     # 1、uuid4生成运行号；uuid5为这个运行生成稳定授权命令号，不能让模型编写授权范围。
-    # 第九天先持久登记本轮runId再授权；第八天单轮仍在这里生成运行号。
+    # 多轮会话先持久登记本轮runId再授权；单轮调用仍在这里生成运行号。
     run_id = run_id or str(uuid4())
     settings = resources["settings"]
     grant = await post_java(
@@ -146,7 +146,7 @@ def validate_diagnosis(state) -> dict:
     # 2、每项只引用一个来源，按该编号找到原文，并要求完整原句；不能只摘掉“不能”等限制词。
     for item in suggestions:
         fact = originals.get(item.evidenceIds[0])
-        # 片段边界若处在半句，不能把截断部分冒充完整原句；复用第五天句界核验。
+        # 片段边界若处在半句，不能把截断部分冒充完整原句；复用既有句界核验。
         if item.text != item.quote or not fact or not complete_quote(fact, item.quote):
             raise AppError("DIAGNOSIS_CITATION_INVALID", "建议没有保留已读取原文的完整句子", 422)
     # 3、候选原因必须保持可能性措辞；“真实存在该原句”不等于“已证明本药品就是此原因”。

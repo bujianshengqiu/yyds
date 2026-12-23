@@ -1,4 +1,4 @@
-"""真实ASGI验证Day9五个接口；只替换Service，不启动连接池、Worker或真实模型。"""
+"""真实ASGI验证辅助诊断的五个接口；只替换Service，不启动连接池、Worker或真实模型。"""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -186,7 +186,7 @@ async def test_invalid_feedback_stops_before_service_with_day9_message(route_app
 
 @pytest.mark.parametrize("path", ["/bad-session", "/by-request/bad-request"])
 async def test_malformed_lookup_uuid_is_rejected_by_actual_route(route_app, path):
-    """参数: 无效查询路径。返回: 无；UUID解析失败有Day9提示和追踪号，业务尚未开始。"""
+    """参数: 无效查询路径。返回: 无；UUID解析失败有诊断提示和追踪号，业务尚未开始。"""
     application, _, submit, view, find = route_app
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=application), base_url="http://test"

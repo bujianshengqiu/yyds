@@ -1,6 +1,6 @@
-"""Day9七步：核输入→核岗位→登记本轮→带历史排查→核对更新→复核依据→保存返回。
+"""多轮辅助诊断七步：核输入→核岗位→登记本轮→带历史排查→核对更新→复核依据→保存返回。
 
-会话SQL在persistence/diagnosis_sessions.py；四节点继续使用Day8的图，不增加新的Agent包装层。
+会话SQL在persistence/diagnosis_sessions.py；四节点继续复用既有诊断图，不增加新的Agent包装层。
 反馈是客服核实后的药店转述，仅存AI会话。正式检测、复核、退款仍由Java业务流程办理。
 """
 
@@ -36,7 +36,7 @@ async def submit_turn(body, authorization, company_id, trace_id, resources, sess
             authorization, company_id, trace_id, resources, session_id=str(row["session_id"])
         )
     try:
-        # 4、读服务端历史，申请本人本案的新授权，沿Day8四节点执行；没有保存或复用旧JWT。
+        # 4、读服务端历史，申请本人本案的新授权，沿既有四节点诊断图执行；没有保存或复用旧JWT。
         runtime, state, history = await run_next_turn(
             request, identity, trace_id, resources, row, turn
         )
@@ -84,7 +84,7 @@ def validate_submission(body, authorization, company_id):
 def require_store(resources):
     """参数: 启动资源。返回: 既有PG/AES对象；未配置时明确停止，不用内存假装保存会话。"""
     if resources.get("store") is None:
-        raise AppError("DIAGNOSIS_STORE_DISABLED", "请启用知识服务并执行Day9会话建表SQL", 503)
+        raise AppError("DIAGNOSIS_STORE_DISABLED", "请启用知识服务并执行辅助诊断会话建表SQL", 503)
     return resources["store"]
 
 
@@ -119,7 +119,7 @@ async def run_next_turn(request, identity, trace_id, resources, row, turn):
 
 def validate_followup(state, history, runtime):
     """参数: 图结果、全部真实反馈和运行范围。返回: 已核验报告；只是排查草稿，不证明模型推断正确。"""
-    # 1、保留Day8逐字原句/安全问句校验，不因多轮而放宽引用要求。
+    # 1、保留逐字原句/安全问句校验，不因多轮而放宽引用要求。
     report = validate_diagnosis(state)
     if state["manualReason"]:
         return report

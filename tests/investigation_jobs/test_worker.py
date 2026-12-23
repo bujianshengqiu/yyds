@@ -1,4 +1,4 @@
-"""案件Worker主线与失败边界；全部替换外部IO，不调用模型、不连接课堂数据库。"""
+"""案件Worker主线与失败边界；全部替换外部IO，不调用模型、不连接回归测试数据库。"""
 
 import asyncio
 from datetime import UTC, datetime, timedelta

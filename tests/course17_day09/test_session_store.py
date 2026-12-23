@@ -32,7 +32,7 @@ def diagnosis_store():
         assert db.execute("SELECT current_database()").fetchone()[0].endswith("_test")
         ddl = Path(__file__).parents[2] / "sql/course17-day09/diagnosis_sessions.sql"
         db.execute(ddl.read_text(encoding="utf-8"))
-        # 当前分支追加Day10两列；测试库仍沿真实迁移顺序准备，不改Day9历史建表文件。
+        # 当前分支追加人工交接两列；测试库仍沿真实迁移顺序准备，不改历史建表文件。
         ddl = Path(__file__).parents[2] / "sql/course17-day10/diagnosis_handoff.sql"
         db.execute(ddl.read_text(encoding="utf-8"))
     store = Store(dsn, base64.b64encode(os.urandom(32)).decode())
@@ -53,7 +53,7 @@ def diagnosis_store():
 
 
 def first_payload():
-    """参数: 无。返回: 一份明确标记的合成首轮输入，不使用课堂案件。"""
+    """参数: 无。返回: 一份明确标记的合成首轮输入，不使用调试案件。"""
     return {"requestId": str(uuid4()), "caseId": "99009", "symptomNote": "测试现象：不吸水"}
 
 

@@ -1,4 +1,4 @@
-"""对照新版 Day8 的单笔退款业务：成功、待核、明确查无记录及不得发布的证据组合。"""
+"""对照只读调查阶段的单笔退款业务：成功、待核、明确查无记录及不得发布的证据组合。"""
 
 from copy import deepcopy
 from types import SimpleNamespace

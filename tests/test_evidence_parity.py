@@ -198,7 +198,7 @@ async def test_followup_adds_new_short_ids_and_preserves_original_citations():
     ],
 )
 def test_refund_wording_in_classroom_reports(sentence, blocked):
-    """参数: 课堂常见的省略、否定及追问。返回: 核对尚待确认的退款是否被写成确已到账。"""
+    """参数: 调试常见的省略、否定及追问。返回: 核对尚待确认的退款是否被写成确已到账。"""
     case = report_case("summary", sentence)
     if blocked:
         with pytest.raises(AppError) as stopped:

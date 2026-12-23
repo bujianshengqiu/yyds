@@ -1,4 +1,4 @@
--- 在现有AI数据库执行；仅新增诊断会话，不修改Java业务事实和Day7后台任务表。
+-- 在现有AI数据库执行；仅新增诊断会话，不修改Java业务事实和后台任务表。
 BEGIN;
 CREATE SCHEMA IF NOT EXISTS ai16_diagnosis;
 CREATE TABLE IF NOT EXISTS ai16_diagnosis.session (
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS ai16_diagnosis.turn (
     CHECK (status <> 'SUCCEEDED' OR (result_ciphertext IS NOT NULL AND audit_ciphertext IS NOT NULL)),
     CHECK ((status = 'RUNNING' AND finished_at IS NULL) OR (status <> 'RUNNING' AND finished_at IS NOT NULL))
 );
-COMMENT ON SCHEMA ai16_diagnosis IS '第九天诊断会话；保存客服转述和AI草稿，不保存正式维修结论';
+COMMENT ON SCHEMA ai16_diagnosis IS '辅助诊断会话；保存客服转述和AI草稿，不保存正式维修结论';
 COMMENT ON TABLE ai16_diagnosis.session IS '本人单案件诊断会话；当前状态和并发版本';
 COMMENT ON TABLE ai16_diagnosis.turn IS '逐轮输入与核验结果；原记录保留，不用新反馈覆盖上一轮';
 COMMENT ON COLUMN ai16_diagnosis.session.session_id IS '诊断会话编号，跨轮次不变';

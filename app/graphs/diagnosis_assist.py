@@ -187,7 +187,7 @@ def resolve_sentence_choices(selection, sentences, question_ids, candidate_ids):
 async def execute_diagnosis(symptom_note: str, runtime: dict) -> dict:
     """参数: 客服补充现象及单案资源。返回: 图状态，含真实背景、候选建议和原文，尚待Service校验。"""
 
-    # Day9历史由Service从PG读取，不接收页面自编的聊天历史；没有这些键时保持Day8单轮行为。
+    # 会话历史由Service从PG读取，不接收页面自编的聊天历史；没有这些键时保持单轮行为。
     history = runtime.get("sessionHistory", [])
     feedback = runtime.get("currentFeedback")
     multiturn = runtime.get("diagnosisSession", False)
@@ -253,7 +253,7 @@ async def execute_diagnosis(symptom_note: str, runtime: dict) -> dict:
 
     def check_boundary(state: dict) -> dict:
         """节点2。参数: 真实背景与补充现象。返回: 明确是否转人工；危险分支不执行Embedding或聊天。"""
-        # 1、规则优先处理明显危险词。它是保守的课堂守卫，不声称能识别所有危险场景。
+        # 1、规则优先处理明显危险词。它是保守的安全守卫，不声称能识别所有危险场景。
         # “没有冒烟”也会转人工确认，宁可多核对一次；漏检风险仍需客服判断，不能当安全认证。
         description = state["context"]["complaint"] + " " + symptom_note
         # 当轮新反馈同样进入安全判断；不能因第一轮安全就忽略后来出现的危险现象。
@@ -342,7 +342,7 @@ async def execute_diagnosis(symptom_note: str, runtime: dict) -> dict:
         query = query.strip()[:400] + " 可能原因 已有现象 安全补问"
         if feedback:
             query += " 反馈规则 优先关注 继续保留"
-        # 3、复用第五天完整八步：PG目录→Embedding→向量/BM25→RRF→Java复核→PG原文。
+        # 3、复用完整八步检索链：PG目录→Embedding→向量/BM25→RRF→Java复核→PG原文。
         result = await search_for_investigation({"query": query}, state, runtime)
         if multiturn and history and not available_questions(result["facts"], history):
             # 首次命中可能都是已经问过的内容，不立即声称资料没有下一步。

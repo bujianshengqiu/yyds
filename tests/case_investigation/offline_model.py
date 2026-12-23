@@ -1,4 +1,4 @@
-"""显式教学模型。它执行相同的 LangChain 工具调用协议，输出始终标为教学演示。"""
+"""显式离线替身模型。它执行相同的 LangChain 工具调用协议，输出始终标为离线演示。"""
 
 import json
 from typing import Any
@@ -20,7 +20,7 @@ class ClassroomModel(BaseChatModel):
 
     @property
     def _llm_type(self) -> str:
-        """参数: 无。返回: 供 LangChain 识别的教学模型类型。"""
+        """参数: 无。返回: 供 LangChain 识别的离线替身模型类型。"""
         return "ai16-classroom"
 
     def bind_tools(self, tools, **kwargs):
@@ -32,7 +32,7 @@ class ClassroomModel(BaseChatModel):
             "read_record",
             "InvestigationDraft",
         }.issubset(names):
-            raise ValueError("课堂模型需要案件工具、逐条取证和结构化草稿")
+            raise ValueError("离线替身模型需要案件工具、逐条取证和结构化草稿")
         return self
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
@@ -152,7 +152,7 @@ def classroom_draft(packet: dict) -> dict:
 
 
 def classroom_report(packet: dict) -> dict:
-    """参数: 已取得的实际字段、Java 要求及可建议动作。返回: 需要人工复核的教学报告。"""
+    """参数: 已取得的实际字段、Java 要求及可建议动作。返回: 需要人工复核的离线草稿报告。"""
     facts = packet["facts"]
     by_label = {row[0]: row for row in facts}
     observations, actions = [], []
@@ -177,7 +177,7 @@ def classroom_report(packet: dict) -> dict:
                     }
                 )
                 break
-    summary = "教学演示：已核对本案记录，请客服对照来源处理。"
+    summary = "离线演示：已核对本案记录，请客服对照来源处理。"
     for label, source, field, value, uses in facts:
         if field == "refund.status" and value == "UNKNOWN" and "NEXT_ACTION" in uses:
             related = [label]
@@ -194,7 +194,7 @@ def classroom_report(packet: dict) -> dict:
                         "evidenceIds": related,
                     }
                 )
-                summary = "教学演示：原退款结果待财务核对，当前不能确认到账。"
+                summary = "离线演示：原退款结果待财务核对，当前不能确认到账。"
     for item in observations:
         labels = [k for k in item["evidenceIds"] if "NEXT_ACTION" in by_label[k][4]]
         if item["code"] == "MATERIALS_PENDING" and labels:
@@ -223,7 +223,7 @@ def classroom_report(packet: dict) -> dict:
                             }
                         )
     if not observations:
-        raise ValueError("教学模型缺少可以用于案件说明的证据")
+        raise ValueError("离线替身模型缺少可以用于案件说明的证据")
     return {
         "summary": summary,
         "observations": observations,

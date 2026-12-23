@@ -1,4 +1,4 @@
-"""课堂页面只负责收集输入，测试其本机边界、原请求编号及同一任务的续办。"""
+"""调试页面只负责收集输入，测试其本机边界、原请求编号及同一任务的续办。"""
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -14,7 +14,7 @@ from tests.case_investigation import workbench
 
 @pytest.fixture
 def local_workbench(monkeypatch):
-    """参数: monkeypatch 临时装配 Java 和存储回执。返回: 实际教学应用以及可核对的调用记录。"""
+    """参数: monkeypatch 临时装配 Java 和存储回执。返回: 实际调试应用以及可核对的调用记录。"""
     app = workbench.app
     row = {"run_id": uuid4(), "request_id": uuid4(), "version": 5}
     identity = {"tenantId": "1", "companyId": "4", "actorId": "7"}
@@ -59,7 +59,7 @@ HEADERS = {"X-Company-Id": "4", "Authorization": "Bearer employee"}
 
 
 async def test_classroom_login_and_background_flow(local_workbench):
-    """参数: 本机课堂应用。返回: 无，核实课堂页面登录、受理、查询、取消和续权的入口及编号。"""
+    """参数: 本机调试应用。返回: 无，核实调试页面登录、受理、查询、取消和续权的入口及编号。"""
     fixture = local_workbench
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=fixture.app), base_url="http://127.0.0.1:8009"
@@ -126,7 +126,7 @@ async def test_classroom_login_and_background_flow(local_workbench):
     ],
 )
 async def test_classroom_rejects_untrusted_browser(local_workbench, extra):
-    """参数: 课堂应用、可疑浏览器头。返回: 无，确保禁止跨站登录并禁止缓存拒绝响应。"""
+    """参数: 调试应用、可疑浏览器头。返回: 无，确保禁止跨站登录并禁止缓存拒绝响应。"""
     app = local_workbench.app
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://localhost:8009"
@@ -138,7 +138,7 @@ async def test_classroom_rejects_untrusted_browser(local_workbench, extra):
 
 @pytest.mark.parametrize("status,http_code", [("SUCCEEDED", 200), ("RUNNING", 202)])
 async def test_sync_reports_real_state_after_wait(local_workbench, monkeypatch, status, http_code):
-    """参数: 课堂应用、测试中执行完毕或仍在办理的任务。返回: 无，明确区分 200 与 202。"""
+    """参数: 调试应用、测试中执行完毕或仍在办理的任务。返回: 无，明确区分 200 与 202。"""
     fixture = local_workbench
     worker = Mock()
     monkeypatch.setattr(workbench, "run_requested_job", worker)
@@ -191,7 +191,7 @@ async def test_classroom_cross_user_does_not_reach_control(local_workbench):
 
 
 async def test_vue_api_and_classroom_have_separate_routes(local_workbench, monkeypatch):
-    """参数: 课堂应用和模拟证据。返回: 确认课堂按钮与正式 API 隔离，引用仍在课堂页面同源读取。"""
+    """参数: 调试应用和模拟证据。返回: 确认调试按钮与正式 API 隔离，引用仍在调试页面同源读取。"""
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=production_app), base_url="http://127.0.0.1:8008"
     ) as api:

@@ -1,4 +1,4 @@
-"""受控Java/模型回执测试：覆盖业务语义与安全边界，不调用真实模型、不修改课堂案例。"""
+"""受控Java/模型回执测试：覆盖业务语义与安全边界，不调用真实模型、不修改回归案例。"""
 
 import asyncio
 import copy
@@ -388,7 +388,7 @@ async def test_invalid_model_reference_logs_counts_without_arbitrary_text(caplog
     assert failed.value.code == "REPORT_REFERENCE_INVALID"
     assert marker not in caplog.text
     assert all(marker not in str(record.args) for record in caplog.records)
-    # 第四天简化主线直接拒绝非法引用；可以不打印计数，但不能泄露模型填入的任意正文。
+    # 简化主线直接拒绝非法引用；可以不打印计数，但不能泄露模型填入的任意正文。
 
 
 @pytest.mark.parametrize("internal", [False, True])

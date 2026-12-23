@@ -3,7 +3,7 @@
 这里的类由本项目定义；它们继承Pydantic的BaseModel，获得字段校验/序列化方法。
 InvestigationRequest由FastAPI解析请求时创建；BusinessFact由工具回执校验创建；
 CandidateReport及内部ReportClaim由图中collect_report解析模型JSON时创建；
-TaskPlanItem/SubAgentResult/OrchestrationTrace由多Agent引擎（第17天）使用。
+TaskPlanItem/SubAgentResult/OrchestrationTrace由多Agent引擎（多Agent编排契约）使用。
 这些类只描述数据形状，不发送HTTP、不调用模型，也不是数据库表。
 """
 
@@ -30,7 +30,7 @@ class InvestigationRequest(BaseModel):
     caseId: str = Field(pattern=r"^[1-9][0-9]{0,18}$")
     question: str = Field(min_length=1, max_length=2000)
     # includeKnowledge由页面勾选，表示允许Agent按需使用知识工具，不强制每题检索。
-    # bool仍受strict=True约束，不接受字符串"true"；不传时兼容第四天的事实调查。
+    # bool仍受strict=True约束，不接受字符串"true"；不传时为默认关闭。
     includeKnowledge: bool = False
     # 预选本案材料即允许按需识读；空列表时不开放视觉工具，也不会调用视觉模型。
     materialIds: list[str] = Field(default_factory=list, max_length=3)
@@ -80,7 +80,7 @@ class ReportClaim(BaseModel):
 
 # collect_report将模型文本交给model_validate_json创建本对象；system_prompt则通过
 # model_json_schema读取本类字段规则，告诉模型应当输出怎样的JSON，后者不会创建报告实例。
-# Pydantic会把类文档字符串写入JSON Schema的description，因此教学来源说明放在#注释中，
+# Pydantic会把类文档字符串写入JSON Schema的description，因此来源说明放在#注释中，
 # 保持模型实际接收的结构说明与业务约定一致。
 class KnowledgeGuidance(BaseModel):
     """一条知识解释的候选引用；标题、版本和行号由服务端补齐，模型不能自行编造。"""
@@ -129,7 +129,7 @@ class CandidateReport(BaseModel):
     knowledge: KnowledgeDraft | None = None
 
 
-# ========== 多Agent引擎的契约（第17天）。single引擎不使用这些类，行为不变。 ==========
+# ========== 多Agent编排契约。single引擎不使用这些类，行为不变。 ==========
 
 
 # Supervisor为每个子Agent生成一条任务；attempt_id用于区分同一任务的多次尝试，
@@ -172,6 +172,10 @@ class SubAgentResult(BaseModel):
     policyQuotes: list[dict[str, Any]] = Field(default_factory=list, max_length=8)
     # 视觉子Agent的候选结论；沿用材料识读的结构，字段由材料子图校验。
     visionCandidates: list[dict[str, Any]] = Field(default_factory=list, max_length=6)
+    # 材料识读原始结果（read_case_materials回执）：主图dispatch要把它写回主state的
+    # materialResult，发布前recheck_materials与页面材料高亮都读这份回执；
+    # visionCandidates只是给模型看的候选摘要，缺少页面需要的字段，不能互相替代。
+    materialResult: dict[str, Any] = Field(default_factory=dict)
     # 缺口说明：PARTIAL/FAILED时描述缺哪些字段或哪一步失败，供Supervisor定向补查。
     missingHints: list[str] = Field(default_factory=list, max_length=8)
     # 副产物聚合：主图按Reducer合并进主state，供Service账本与前端轨迹使用。

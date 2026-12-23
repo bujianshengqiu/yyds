@@ -4,7 +4,7 @@
 直接调用 app/materials/investigation.py 的 read_case_materials：
 授权、加载标准页、视觉识读、候选比较、缓存回放都由既有实现完成。
 子Agent没有模型循环——材料识读是确定性流程（不需要LLM决定查什么），
-所以本文件没有bind_tools；这是“简单接口确定性直调”的教学示例。
+所以本文件没有bind_tools；这是"简单接口确定性直调"的工程实践。
 红线不变：PROFILE契约、basisHash校验、账本都在read_case_materials底层。
 """
 
@@ -65,6 +65,9 @@ async def execute_material_vision_task(
             modelCalls=sub_state["modelCalls"],
             toolResults=dict(sub_state["toolResults"]),
             retrievals=list(sub_state["retrievals"]),
+            # 原始识读回执原样带回主图：dispatch要把它写回state["materialResult"]，
+            # 发布前的recheck_materials与页面材料高亮读的就是这份回执，不能只留候选摘要。
+            materialResult=dict(sub_state.get("materialResult") or {}),
         )
 
     # 子state：材料模块需要的键与单引擎一致；materialGrant沿用主图授权。

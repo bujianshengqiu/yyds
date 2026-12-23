@@ -139,9 +139,9 @@ def create_app() -> FastAPI:
     application.add_exception_handler(RequestValidationError, invalid_request)
     # router 在 api/case_investigations.py 创建；include_router 把其中的 POST 接口加入应用。
     application.include_router(router)
-    # 第二专业Agent首日仍是同步单轮；复用已有资源，独立显示诊断建议，不改案件调查的任务链。
+    # 辅助诊断初期只有同步单轮；复用已有资源，独立显示诊断建议，不改案件调查的任务链。
     application.include_router(diagnosis_router)
-    # Day9在同一API增加持久会话，仍保留Day8单轮接口，不启新的监听进程。
+    # 辅助诊断在此API上增加持久会话，仍保留单轮接口，不启新的监听进程。
     application.include_router(diagnosis_sessions_router)
     # 后台接口只受理与控制；独立Worker从数据库领取任务，API不会直接调用Worker。
     application.include_router(jobs_router)

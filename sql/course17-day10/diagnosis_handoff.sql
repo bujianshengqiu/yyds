@@ -1,4 +1,4 @@
--- 在Day9两张会话表之后执行。仅增加停止原因与主动结束记录，保留所有原始轮次。
+-- 在两张会话表之后执行。仅增加停止原因与主动结束记录，保留所有原始轮次。
 BEGIN;
 ALTER TABLE ai16_diagnosis.session ADD COLUMN IF NOT EXISTS stop_reason varchar(40);
 ALTER TABLE ai16_diagnosis.session ADD COLUMN IF NOT EXISTS handoff_ciphertext bytea;

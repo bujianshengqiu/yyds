@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from time import perf_counter
 
 from langchain_core.messages import (
     AIMessage,
@@ -30,9 +31,9 @@ from langchain_core.messages import (
     messages_to_dict,
 )
 from langgraph.graph import END, START, StateGraph
-from openai import APIError
 from pydantic import ValidationError
 
+from app.clients.model_client import invoke_with_fallback
 from app.errors import AppError
 from app.graphs.multi_agent.agents.erp_fact import execute_erp_fact_task
 from app.graphs.multi_agent.agents.gsp_policy import execute_gsp_policy_task
@@ -40,11 +41,17 @@ from app.graphs.multi_agent.agents.material_vision import execute_material_visio
 from app.graphs.multi_agent.dag_guard import guard_plan
 from app.graphs.multi_agent.state import (
     MultiAgentInvestigationState,
+    all_tasks_ok,
+    apply_wave,
     initial_multi_agent_state,
+    merge_evidence_pool,
+    next_attempt_id,
 )
 from app.jobs.checkpoints import check_execution, save_progress_multi
 from app.jobs.store import fingerprint
 from app.knowledge.investigation_search import prepare_knowledge_scope
+from app.observability import log_node_end
+from app.model_output import model_json_text
 from app.prompts.case_investigation import system_prompt
 from app.prompts.case_investigation_supervisor import (
     MATERIAL_LINE,
@@ -52,7 +59,7 @@ from app.prompts.case_investigation_supervisor import (
     build_supervisor_plan_prompt,
     build_supervisor_review_prompt,
 )
-from app.schemas.case_investigation import CandidateReport, TaskPlanItem
+from app.schemas.case_investigation import CandidateReport, SubAgentResult, TaskPlanItem
 from app.skills.case_investigation_skills import render_skill_prompt, select_skill
 from app.tools.case_investigation import query_case_facts
 
@@ -135,7 +142,13 @@ async def run_multi_agent_investigation(question: str, runtime: dict) -> dict:
         return state
 
     async def dispatch(state: dict) -> dict:
-        """节点3：按波次并行执行子Agent任务，收集SubAgentResult。"""
+        """节点3：按波次并行执行子Agent任务，收集SubAgentResult。
+
+        多波次时必须"增量合并"而不是整段覆盖：第2波的结果若直接赋给
+        state["agentResults"]，第1波的结果就丢了。合并动作统一交给
+        apply_wave完成——它每次都以state里的现有值为左值做合并，
+        所以第2波进来时第1波的内容仍然在。
+        """
         await check_execution(runtime)
         waves = state["waves"]
         plan_map = {item["taskId"]: item for item in state["taskPlan"]}
@@ -144,20 +157,12 @@ async def run_multi_agent_investigation(question: str, runtime: dict) -> dict:
             results = await asyncio.gather(
                 *(run_one_task(plan_map[task_id], state, runtime) for task_id in wave)
             )
-            # 4、把本波结果写进state：agentResults走Reducer按taskId合并；
-            #    业务事实展平后走evidencePool的Reducer按来源去重合并。
-            result_map = {result.taskId: result for result in results}
-            state["agentResults"] = result_map
-            evidence_updates = []
-            for result in results:
-                if result.status in ("OK", "PARTIAL"):
-                    evidence_updates.extend(fact.model_dump() for fact in result.evidenceItems)
-            state["evidencePool"] = evidence_updates
-            # 任一子Agent报告漂移：置熔断标志，后续只走合成失败路径。
-            for result in results:
-                if result.status == "DRIFT_CONFLICT":
-                    state["driftConflict"] = True
-            # 5、副产物聚合：工具调用/模型调用/工具结果/知识检索带回主state，
+            # 3、把本波结果增量合并进主state：agentResults按taskId保留attemptId更大的；
+            #    业务事实按(来源键,字段路径)去重合并；materialResult回写；漂移置熔断。
+            #    合并规则统一放在apply_wave里，保证"每波都基于已有值合并"只有一处实现，
+            #    第2波不会把第1波的结果整段覆盖掉。
+            apply_wave(state, list(results))
+            # 4、副产物聚合：工具调用/模型调用/工具结果/知识检索带回主state，
             #    与单引擎同名键口径一致；报告合成与账本统计直接读主state。
             for result in results:
                 if result.status not in ("OK", "PARTIAL"):
@@ -168,9 +173,7 @@ async def run_multi_agent_investigation(question: str, runtime: dict) -> dict:
                 state["retrievals"] = list(state["retrievals"]) + list(result.retrievals)
                 # 知识原始回执：合成后的引文逐字核对要读receipt级字段，
                 # 只靠展平的policyQuotes会丢observedAt与原文行号。
-                state["knowledgeReceipts"] = (
-                    state["knowledgeReceipts"] + result.knowledgeReceipts
-                )
+                state["knowledgeReceipts"] = state["knowledgeReceipts"] + result.knowledgeReceipts
             state["orchestrationRounds"].append(
                 {
                     "round": round_no,
@@ -191,11 +194,20 @@ async def run_multi_agent_investigation(question: str, runtime: dict) -> dict:
         return state
 
     async def supervise_review(state: dict) -> dict:
-        """节点4：Supervisor复核各任务缺口，决定是否追加一轮定向补查。"""
+        """节点4：Supervisor复核各任务缺口，决定是否追加一轮定向补查。
+
+        降本要点：全部任务都OK且没有缺口时，复核模型无事可做，
+        这里直接短路返回，省掉一次纯属仪式感的LLM往返。
+        """
         await check_execution(runtime)
         # 轮次预算：第1轮是计划轮；supplementRounds从0起，达到上限就不再补查。
         max_rounds = settings.multi_agent_max_rounds
         if state["supplementRounds"] >= max_rounds - 1:
+            return state
+        # 0、确定性短路：结果非空、全部OK、且没有任何缺口提示时，无需模型复核。
+        #    注意missingHints为空列表才算无缺口；PARTIAL/FAILED一定带提示，不会被短路。
+        if all_tasks_ok(state["agentResults"]):
+            logger.info("全部子Agent任务成功且无缺口，跳过复核模型调用")
             return state
         # 1、汇总任务状态给Supervisor看。
         task_status_lines = []
@@ -214,8 +226,11 @@ async def run_multi_agent_investigation(question: str, runtime: dict) -> dict:
         if not supplement_items:
             return state
         # 4、补查计划同样要过守卫；超预算或违规时放弃补查，按现有证据合成。
+        #    attemptId必须按已有结果递增：重试同一个taskId时若还写1，
+        #    账本call_key会与第1轮撞键，Reducer的"保留更大attemptId"也会失效。
         for item in supplement_items:
-            item.attemptId = 1
+            existing = state["agentResults"].get(item.taskId)
+            item.attemptId = next_attempt_id(existing)
         try:
             waves = guard_plan(supplement_items, 1)
         except ValueError:
@@ -262,7 +277,10 @@ async def run_multi_agent_investigation(question: str, runtime: dict) -> dict:
                 evidence_items.extend(fact.model_dump() for fact in result.evidenceItems)
                 policy_quotes.extend(result.policyQuotes)
                 vision_candidates.extend(result.visionCandidates)
-        state["evidencePool"] = evidence_items
+        # 1.0、展平后再去重一遍：多轮erp_fact会把同一份案件概况事实各报一次
+        #      （sourceKey/fieldPath相同），不去重就会给同一事实分配两个E编号。
+        #      复用Reducer的合并规则，保证"同键保留更新版本"的口径只有一处实现。
+        state["evidencePool"] = merge_evidence_pool(list(state["evidencePool"]), evidence_items)
         # 1.1、给证据池按顺序赋E编号：单引擎由query_case_facts在写入时就带上evidenceId，
         #     多Agent的BusinessFact契约不含该键，必须在展平后补上。
         #     合成提示词要求"只能引用其中的E编号"，不补编号模型无从引用，报告必然造假。
@@ -331,21 +349,25 @@ async def run_multi_agent_investigation(question: str, runtime: dict) -> dict:
         if saved_answer is not None:
             answer = messages_from_dict(saved_answer)[0]
         else:
-            try:
-                async with asyncio.timeout(runtime["modelTimeout"]):
-                    answer = await runtime["model"].ainvoke(messages)
-            except TimeoutError as error:
-                raise AppError("MODEL_TIMEOUT", "主管模型响应超时", 504) from error
-            except APIError as error:
-                raise AppError(
-                    "MODEL_UNAVAILABLE", "百炼模型暂时不可用，请核对配置或稍后重试", 503
-                ) from error
+            # 主通道超时/429/5xx时切备用模型重试一次；未配置备用通道时错误码与文案不变。
+            answer = await invoke_with_fallback(
+                runtime,
+                runtime["model"],
+                messages,
+                node="supervise_plan" if call_kind == "plan" else "supervise_review",
+                call_key=call_key,
+                timeout_message="主管模型响应超时",
+            )
             if job_store is not None:
                 await job_store.confirm_call(
                     runtime["jobRow"], call_key, messages_to_dict([answer])
                 )
         if not isinstance(answer, AIMessage):
             raise AppError("MODEL_RESPONSE_INVALID", "主管没有返回可解析的计划", 502)
+        # 统计口径：主管调用也要计入modelCalls。单引擎的modelCalls统计每一次百炼往返，
+        # 多Agent若只算子Agent轮次，页面上的调用数是残缺的，成本对比会失真。
+        # 重放（saved_answer命中）同样计一次：它对应历史上真实发生过的一次调用。
+        state["modelCalls"] += 1
         return answer
 
     def parse_plan(answer, allow_empty: bool) -> list[TaskPlanItem]:
@@ -358,8 +380,9 @@ async def run_multi_agent_investigation(question: str, runtime: dict) -> dict:
         content = answer.content
         if not isinstance(content, str):
             raise AppError("MODEL_RESPONSE_INVALID", "主管计划不是文本", 502)
+        # 真实百炼模型偶尔会把JSON包在```json围栏里，先清洗围栏再解析。
         try:
-            raw = json.loads(content)
+            raw = json.loads(model_json_text(content))
         except json.JSONDecodeError as error:
             raise AppError("MODEL_RESPONSE_INVALID", "主管计划不是合法JSON", 502) from error
         if not isinstance(raw, list):
@@ -406,7 +429,9 @@ async def run_multi_agent_investigation(question: str, runtime: dict) -> dict:
             missingHints=hints,
         )
 
-    async def compose_candidate_report(state: dict, question: str, runtime: dict) -> CandidateReport:
+    async def compose_candidate_report(
+        state: dict, question: str, runtime: dict
+    ) -> CandidateReport:
         """报告合成：一次模型调用，把展平证据转成CandidateReport。
 
         参数: state含caseType/evidencePool/policyQuotes/visionCandidates/caseReceipt。
@@ -418,6 +443,10 @@ async def run_multi_agent_investigation(question: str, runtime: dict) -> dict:
             bool(runtime.get("materialIds")),
             case_type=state["caseType"],
         )
+        # 允许动作必须显式写进提示词：单引擎模型在工具回执里见过allowedSuggestedActions，
+        # 多Agent的合成轮只看得到证据区，不写就会被要求"从列表里原样选择"却看不到列表，
+        # 只能猜一个动作码，导致第5步判REPORT_ACTION_INVALID（真实模型实测100%复现）。
+        allowed_actions = list(state.get("allowedActions") or [])
         evidence_text = json.dumps(
             {
                 "businessFacts": state["evidencePool"],
@@ -434,6 +463,10 @@ async def run_multi_agent_investigation(question: str, runtime: dict) -> dict:
             + "\n【合成要求】\n"
             + "1、只使用上面列出的证据编号，不得编造。\n"
             + "2、证据不足时省去对应可选结论，不拼凑。\n"
+            + "3、suggestedActionCode只能从下面这个列表中原样挑选一个，不得自行编造动作码：\n"
+            + "allowedSuggestedActions="
+            + json.dumps(allowed_actions, ensure_ascii=False)
+            + "\n"
         )
         messages = [
             SystemMessage(content=prompt),
@@ -450,27 +483,30 @@ async def run_multi_agent_investigation(question: str, runtime: dict) -> dict:
         if saved_answer is not None:
             answer = messages_from_dict(saved_answer)[0]
         else:
-            try:
-                async with asyncio.timeout(runtime["modelTimeout"]):
-                    answer = await runtime["model"].ainvoke(messages)
-            except TimeoutError as error:
-                raise AppError("MODEL_TIMEOUT", "报告合成模型响应超时", 504) from error
-            except APIError as error:
-                raise AppError(
-                    "MODEL_UNAVAILABLE", "百炼模型暂时不可用，请核对配置或稍后重试", 503
-                ) from error
+            # 主通道超时/429/5xx时切备用模型重试一次；未配置备用通道时错误码与文案不变。
+            answer = await invoke_with_fallback(
+                runtime,
+                runtime["model"],
+                messages,
+                node="compose",
+                call_key=call_key,
+                timeout_message="报告合成模型响应超时",
+            )
             if job_store is not None:
                 await job_store.confirm_call(
                     runtime["jobRow"], call_key, messages_to_dict([answer])
                 )
         if not isinstance(answer, AIMessage) or answer.invalid_tool_calls:
             raise AppError("MODEL_RESPONSE_INVALID", "报告合成没有返回有效文本", 502)
+        # 统计口径：合成也是一次真实百炼往返，必须计入modelCalls，
+        # 否则多Agent的成本统计会漏掉最贵的一次长上下文调用。
+        state["modelCalls"] += 1
         # 3、解析为CandidateReport；格式不合格抛REPORT_FORMAT_INVALID，与单引擎一致。
         try:
             content = answer.content
             if not isinstance(content, str):
                 raise ValueError("报告正文不是文本")
-            return CandidateReport.model_validate_json(content)
+            return CandidateReport.model_validate_json(model_json_text(content))
         except (ValidationError, ValueError) as error:
             raise AppError(
                 "REPORT_FORMAT_INVALID", "模型报告结构不完整，本次不发布未经核实的文字", 502
@@ -478,12 +514,32 @@ async def run_multi_agent_investigation(question: str, runtime: dict) -> dict:
 
     # ========== 连线与运行 ==========
 
+    def observed(node_name: str, node_func):
+        """给主图节点套一层观测：统计本节点耗时与该节点内发生的模型调用次数。
+
+        参数: node_name 节点名；node_func 真正的节点函数。
+        返回: 包装后的节点函数，返回值与内部节点完全一致。
+
+        为什么用包装而不是在五个节点里各写一遍日志：
+        计时和计数与业务无关，写进节点函数会打断"读概况->定计划->派任务"的主线阅读。
+        这里只读取state前后modelCalls的差值，不修改state内容，也不影响路由判断。
+        """
+
+        async def wrapper(state: dict) -> dict:
+            calls_before = state.get("modelCalls", 0)
+            started_at = perf_counter()
+            result = await node_func(state)
+            log_node_end(runtime, node_name, started_at, result.get("modelCalls", 0) - calls_before)
+            return result
+
+        return wrapper
+
     builder = StateGraph(MultiAgentInvestigationState)
-    builder.add_node("load_case", load_case)
-    builder.add_node("supervise_plan", supervise_plan)
-    builder.add_node("dispatch", dispatch)
-    builder.add_node("supervise_review", supervise_review)
-    builder.add_node("compose", compose)
+    builder.add_node("load_case", observed("load_case", load_case))
+    builder.add_node("supervise_plan", observed("supervise_plan", supervise_plan))
+    builder.add_node("dispatch", observed("dispatch", dispatch))
+    builder.add_node("supervise_review", observed("supervise_review", supervise_review))
+    builder.add_node("compose", observed("compose", compose))
 
     builder.add_edge(START, "load_case")
     builder.add_edge("load_case", "supervise_plan")

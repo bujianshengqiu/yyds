@@ -315,7 +315,7 @@ async def search_vector(
 
     为什么需要: 问题与资料可能用不同措辞，向量检索用来找到意思相关的内容。
     参数: io是本项目向量连接；vector是上一步的问题向量；scope是Java核准的资料范围；
-        catalog是步骤2取得的PG片段目录。profile由服务端固定，课堂使用混合索引配置。
+        catalog是步骤2取得的PG片段目录。profile由服务端固定，生产环境使用混合索引配置。
     返回: {hits: 候选列表, durationMs: 本次查询耗时}；候选只有身份、摘要和分数，正文稍后回查。
     """
     started = monotonic()

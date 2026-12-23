@@ -228,7 +228,7 @@ async def test_old_and_new_agent_follow_the_same_facts():
 
     baseline = run_old_probe(__file__)
     current = [await current_decisions(flag) for flag in (False, True)]
-    # Day03多一轮显式read_record；保留真实Java工具与财务建议的业务等价断言。
+    # 逐笔取证阶段多一轮显式read_record；保留真实Java工具与财务建议的业务等价断言。
     assert [dict(row, rounds=row["rounds"] - 1) for row in current] == baseline
     assert baseline == [
         {

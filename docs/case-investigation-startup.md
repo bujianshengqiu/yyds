@@ -1,12 +1,12 @@
-第四天：案件调查Agent首次有据核查
+案件调查Agent首次有据核查
 
-本分支 course17-day04 对应《Day4-案件调查Agent全景与首次有据核查》。
+本分支 `course17-day04` 对应《case-investigation-overview.md》。
 本次实现是客服在页面提交一次问题，在这一次请求中取得完整报告。
 正常路径使用真实Java接口与已配置的百炼模型，不使用演示答案。
 
 启动与配置
 
-1. 虚拟机中的MySQL、Nacos等前三天业务环境保持运行。
+1. 虚拟机中的MySQL、Nacos等既有基础业务环境保持运行。
 2. 启动IAM、Business、Gateway以及前端。Business必须使用本分支的编译结果。
 3. qinghe-ai-16根目录保留本地.env，沿用Java服务凭据和百炼API Key。
    本次会读取以下配置：
@@ -100,14 +100,14 @@ graph.ainvoke(initial_state)执行整个调查图，虽然也叫ainvoke，作用
 AIMessage.tool_calls是模型提出的查询；ToolMessage把程序实际查询的结果按调用编号交回模型。
 model_validate_json只把JSON转成字段合格的候选报告；validate_report继续判断业务结论是否成立。
 
-框架准备部分应掌握到什么程度
+框架准备部分需要了解到什么程度
 
 app/investigation_main.py负责FastAPI启动、生命周期、跨域和错误响应；
 app/investigation_settings.py负责读取配置与预算；
 .run中的XML负责PyCharm按钮启动。
 这些文件不决定案件是待处理、退款中还是已退款，业务判断在上面的主线和校验中。
 首次阅读仍要知道对象在哪里创建、配置在哪里加载、请求如何取得它们，不需要钻进框架源码。
-完整讲解见同目录的Day4-案件调查Agent全景与首次有据核查.md；它与发布课件同步保存。
+完整说明见同目录的 case-investigation-overview.md；它与发布文档同步保存。
 
 Java事实从哪里来
 
@@ -115,7 +115,7 @@ Business的SimpleCaseProjectionService在一个短只读事务中读取原案、
 它直接限定租户、原销售公司和本案，生成整案basisHash，再返回所查询工具负责的那部分事实。
 三个工具为simple-case-summary、simple-handling-progress、simple-refund-progress。
 使用SIMPLE_CASE_INVESTIGATION_V1单案授权，继续使用既有IAM及Business授权接口。
-本次不新增业务表，也不改写前三天的维修、退款和结案流程。
+本次不新增业务表，也不改写既有阶段的维修、退款和结案流程。
 
 最重要的业务区别
 
@@ -139,6 +139,6 @@ E编号指向本轮实际来源，包含sourceKey、sourceVersion、fieldPath、
 不调用模型的自动检查：
 uv run pytest tests/case_investigation/test_sync_investigation.py -q
 
-真实页面使用配套《Day4-独立演示操作说明.txt》的四件独立TD4案例。
+真实页面使用配套《case-investigation-demo-guide.md》的四件独立 TD4 案例。
 这些案例只用于进度查询，不需要再审核、收货、退款或结案，因而可以反复提问。
 每次提问会实际调用模型；只点击“查看依据”不会调用模型，也不会改变案件状态。

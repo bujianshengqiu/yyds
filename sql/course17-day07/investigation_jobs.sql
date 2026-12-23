@@ -1,4 +1,4 @@
--- 第七天：在同一案件调查主线上保存任务、进度与外部调用回执。
+-- 后台调查：在同一案件调查主线上保存任务、进度与外部调用回执。
 -- 在现有AI数据库执行；只创建独立schema，不改写前三天MySQL业务数据。
 BEGIN;
 CREATE SCHEMA IF NOT EXISTS ai16_investigation;

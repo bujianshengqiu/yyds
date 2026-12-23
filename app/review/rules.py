@@ -270,7 +270,7 @@ def finish_workbook(updated, body, view, actor_id, at):
 
 
 def validate_report(report):
-    """参数: 服务端读取的 Day11 完整结果。返回: 无；缺失候选、固定页或对照时明确拒绝。"""
+    """参数: 服务端读取的完整复核结果。返回: 无；缺失候选、固定页或对照时明确拒绝。"""
     if not isinstance(report, dict):
         raise AppError("REPORT_INVALID", "已完成任务缺少材料报告", 409)
     candidates, pages = report.get("candidates"), report.get("pages")
@@ -408,7 +408,7 @@ def collect_reviews(work):
 
 
 def compare_reviewed(work):
-    """参数: 全部有效候选及原报告对照。返回: 按 Day11 普通比较规则计算的人工解释。"""
+    """参数: 全部有效候选及原报告对照。返回: 按普通比较规则计算的人工解释。"""
     comparisons = []
     for field in FIELDS:
         original = None

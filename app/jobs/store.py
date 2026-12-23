@@ -24,7 +24,7 @@ def fingerprint(value):
 
 
 class JobStore:
-    """只负责第七天两张表；所有执行写入必须带领取时的owner和epoch。"""
+    """只负责后台调查任务表与任务检查点表；所有执行写入必须带领取时的owner和epoch。"""
 
     def __init__(self, dsn, key, lease_seconds=30):
         """参数: 连接串、Base64 AES密钥、租约秒数。返回: 无；构造不创建表。"""

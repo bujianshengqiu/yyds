@@ -24,7 +24,7 @@ async def test_submit_investigate_and_follow_citation(store, monkeypatch):
     grant_id = str(uuid4())
     model = ClassroomModel()
     scope = {"tenantId": tenant, "companyId": company, "actorId": actor, "caseId": case_id}
-    snapshot = {"provider": "scripted", "name": "课堂模拟", "maxOutputTokens": 700}
+    snapshot = {"provider": "scripted", "name": "调试模拟", "maxOutputTokens": 700}
     blocked_fields = set()
     observed = datetime.now(UTC).isoformat()
 
@@ -102,7 +102,7 @@ async def test_submit_investigate_and_follow_citation(store, monkeypatch):
                 "agentType": "CASE_BRIEF",
                 "question": "该案件的进度怎么样了",
             }
-            # 通用工作台显式发送 taskMode，课堂页面省略它。两个按钮必须指向同一项核查。
+            # 通用工作台显式发送 taskMode，调试页面省略它。两个按钮必须指向同一项核查。
             first = await api.post("/api/ai/runs", json={**body, "taskMode": "CASE_BRIEF"})
             assert first.status_code == 202, first.text
             result = first.json()["data"]

@@ -36,7 +36,7 @@ class InvestigationSettings(BaseSettings):
 
     # model_config 是 Pydantic 约定的配置名；SettingsConfigDict 是它提供的配置字典构造方式。
     # env_prefix 将字段名 run_timeout_seconds 对应到 QH_RUN_TIMEOUT_SECONDS。
-    # extra="ignore" 允许 .env 同时包含别的课程配置；utf-8 用于正确读取中文。
+    # extra="ignore" 允许 .env 同时包含其他模块的配置项；utf-8 用于正确读取中文。
     # hide_input_in_errors 防止配置错误信息直接展示输入的凭据值。
     model_config = SettingsConfigDict(
         env_prefix="QH_",
@@ -86,3 +86,11 @@ class InvestigationSettings(BaseSettings):
     multi_agent_max_concurrency: int = Field(default=3, ge=1, le=6)
     # Supervisor最多几轮调查：第1轮按计划并行，之后只允许定向补查，防止无限循环计费。
     multi_agent_max_rounds: int = Field(default=2, ge=1, le=4)
+
+    # 备用模型通道：主通道超时或返回429/5xx时自动切换重试一次。
+    # 三项都留空表示不启用备用通道，行为与只有主通道时完全一致（默认即如此）。
+    # 读取 QH_FALLBACK_MODEL_NAME / QH_FALLBACK_MODEL_BASE_URL / QH_FALLBACK_MODEL_API_KEY。
+    fallback_model_name: str = ""
+    fallback_model_base_url: str = ""
+    # 与主模型密钥同样使用 SecretStr，普通打印和错误信息里都不会出现原文。
+    fallback_model_api_key: SecretStr = SecretStr("")

@@ -1,4 +1,4 @@
-"""使用真实 LangGraph 和 LangChain；只有外部 Java、付费模型和数据库换成课堂样本。"""
+"""使用真实 LangGraph 和 LangChain；只有外部 Java、付费模型和数据库换成调试样本。"""
 
 import json
 from copy import deepcopy
@@ -18,7 +18,7 @@ ACTION = "CONTACT_FINANCE_FOR_REFUND_RECONCILIATION"
 
 
 def case_receipt(code: str) -> dict:
-    """参数: Java 工具码。返回: 标记为课堂样本的退货退款事实回执。"""
+    """参数: Java 工具码。返回: 标记为调试样本的退货退款事实回执。"""
     usages = ["CASE_SUMMARY", "BLOCKER_REASON", "NEXT_ACTION"]
     values = {
         "case-context": [("CASE:1", "case.status", "OPEN")],
@@ -61,7 +61,7 @@ class ClassroomModel(OfflineModel):
     mode: str = "success"
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
-        """参数: LangChain 消息和框架选项。返回: 记录回合数并按所选模式响应的课堂模型输出。"""
+        """参数: LangChain 消息和框架选项。返回: 记录回合数并按所选模式响应的调试模型输出。"""
         self.calls += 1
         if self.mode == "timeout":
             raise TimeoutError
@@ -331,7 +331,7 @@ async def test_resume_langgraph_node_does_not_duplicate_paid_step():
             """参数: 原任务与摘要。返回: 测试回执；第一次断线时模拟进程退出当前位置。"""
             reply = await super().validate_basis(run_id, grant_id, basis, trace)
             if self.checks == 2:
-                raise ConnectionError("教学测试：在模型下一轮之前中断")
+                raise ConnectionError("回归测试：在模型下一轮之前中断")
             return reply
 
     db, java, model = MemoryLedger(), InterruptedJava(), ClassroomModel()

@@ -23,7 +23,7 @@ ACTOR = "PUBLIC_SAMPLE"
 
 
 def material_report(sn="QH-W20-000301", *, source_hash="a" * 64, unclear=False, second_sn=None):
-    """参数: 受控识读值、原件摘要及可读状态。返回: 具有 Day11 固定出处的测试报告。"""
+    """参数: 受控识读值、原件摘要及可读状态。返回: 具有材料识读阶段固定出处的测试报告。"""
     page = {
         "materialId": "SAMPLE-" + source_hash[0],
         "sourceHash": source_hash,

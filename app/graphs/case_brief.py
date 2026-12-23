@@ -1,6 +1,6 @@
 """Worker 怎样查一个案件。
 
-先看 investigate，它列出 Day03 的整条路线。case_records 中的节点将完整目录与实际查阅
+先看 investigate，它列出完整的调查路线。case_records 中的节点将完整目录与实际查阅
 分开，模型选记录和结构化证据，程序逐笔核对。这里保留 Java 外发、账本、授权和发布能力，
 以及知识问答仍使用的 prepare_evidence/verify_report；两种流程共用同一后台任务底座。
 """
@@ -126,7 +126,7 @@ def next_step(state: Investigation) -> str:
 async def read_requested_tools(
     state: Investigation, runtime: Runtime[Resources], *, snapshot_facts=None
 ) -> dict:
-    """参数: 已选工具、可信资源；Day03还传首次完整快照，知识流程默认不传。
+    """参数: 已选工具、可信资源；案件调查流程还传首次完整快照，知识流程默认不传。
 
     返回: 已校验且成功落账的原始回执，供后续节点选择模型实际可读的字段。
     """
@@ -622,7 +622,7 @@ def check_citations(report: dict, evidence: dict, required: list, actions: list)
 
 def check_single_refund(evidence: dict) -> dict | None:
     """参数: 本次实际取到的字段证据。返回: 唯一退款的状态及引用；没有退款字段时返回 None。"""
-    # 1. 本节沿 Day8 的单笔退款范围；多笔、多版本不挑一笔发布，后续课程再扩展逐笔结论。
+    # 1. 本节只覆盖单笔退款；多笔、多版本不挑一笔发布，逐笔结论留待后续迭代扩展。
     states, numbers = [], []
     for label, fact in evidence.items():
         if fact["fieldPath"] in {"refund.status", "refund.lookupResult"}:

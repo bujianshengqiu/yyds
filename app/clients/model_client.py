@@ -1,17 +1,35 @@
 """百炼聊天模型客户端：读取配置、检查地址、创建 LangChain 调用对象。
 
-第四天由 investigation_main.lifespan() 先创建 ModelSettings，再传入 build_model。
+investigation_main.lifespan() 先创建 ModelSettings，再传入 build_model。
 build_model 只准备客户端；graphs/case_investigation.py 的 model.ainvoke(messages) 才真正提问。
+
+备用通道：主模型超时或返回 5xx/429 时切换到备用模型重试一次，见 invoke_with_fallback。
+备用通道默认不启用——三项配置都留空时，行为与只有主通道时完全一致。
 """
 
+import asyncio
+import logging
 from pathlib import Path
+from time import perf_counter
 from typing import Literal
 from urllib.parse import urlsplit
 
 from langchain_core.language_models import BaseChatModel
 from langchain_openai import ChatOpenAI
+from openai import APIError
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.errors import AppError
+from app.observability import log_model_call
+
+logger = logging.getLogger("ai16.model")
+
+# 只有"主通道暂时不行、换一个通道可能成功"的错误才降级：
+# 超时（本地等待超时）与 429 限流 / 5xx 服务端错误。
+# 参数校验错误、鉴权 401、内容审核拒绝都不在其中——换个模型也解决不了，只会多花钱。
+# 这几类都属于 openai.APIError 的子类，所以要先取出状态码再判断。
+RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
 class ModelSettings(BaseSettings):
@@ -65,7 +83,7 @@ class ModelSettings(BaseSettings):
 
     def snapshot(self, name: str, endpoint: str) -> dict:
         """参数: 实际模型名称和公开地址。返回: API 与 Worker 用于核对任务的一份无密钥配置。"""
-        # 普通 dict 只保留可公开的配置，不放 api_key；第四天同步调查不调用本方法。
+        # 普通 dict 只保留可公开的配置，不放 api_key。
         return {
             "provider": self.provider,
             "name": name,
@@ -113,3 +131,133 @@ def build_model(settings: ModelSettings | None = None) -> BaseChatModel:
         max_retries=0,
         extra_body={"enable_thinking": False},
     )
+
+
+def build_fallback_model(primary: ModelSettings, settings) -> BaseChatModel | None:
+    """按 InvestigationSettings 里的备用通道配置创建备用模型。
+
+    参数:
+        primary: 主通道的 ModelSettings，用于补齐未配置的地址与密钥。
+        settings: InvestigationSettings，读取三个 QH_FALLBACK_MODEL_* 字段。
+    返回: QH_FALLBACK_MODEL_NAME 非空时返回备用模型客户端；为空时返回 None，不改变现有行为。
+    异常: 备用地址不合法时抛出 ValueError（配置写错应当启动即报，而不是悄悄不生效）。
+
+    取默认值的规则：只换模型名是最常见的降级用法（同一平台的便宜模型），
+    所以地址留空就沿用它主通道的地址，密钥留空就沿用它主通道的密钥。
+    地址仍然要过 ModelSettings.public_endpoint() 的 HTTPS 与域名允许列表校验，
+    防止把带 API Key 的请求发往非预期主机；需要换到其他域名时，
+    显式在 QH_MODEL_ALLOWED_HOSTS 里追加即可，不在这里放宽校验。
+    """
+
+    # getattr取默认值：少数离线替身只实现主通道字段，没有备用通道三项配置，
+    # 那种情况下等价于"未启用备用通道"，行为与改动前一致。
+    name = (getattr(settings, "fallback_model_name", "") or "").strip()
+    # 模型名为空即视为"未启用备用通道"，这是唯一开关；另外两项允许沿用主通道。
+    if not name:
+        return None
+    base_url = (getattr(settings, "fallback_model_base_url", "") or "").strip() or primary.base_url
+    # get_secret_value 取真实字符串只用于组装客户端，不打印、不写日志、不进 Prompt。
+    fallback_key_setting = getattr(settings, "fallback_model_api_key", None)
+    api_key = ""
+    if fallback_key_setting is not None:
+        api_key = fallback_key_setting.get_secret_value().strip()
+    if not api_key:
+        api_key = primary.api_key.get_secret_value()
+    fallback_settings = ModelSettings(
+        _env_file=None,
+        provider=primary.provider,
+        name=name,
+        base_url=base_url,
+        api_key=SecretStr(api_key),
+        allowed_hosts=list(primary.allowed_hosts),
+        temperature=primary.temperature,
+        timeout_seconds=primary.timeout_seconds,
+        max_output_tokens=primary.max_output_tokens,
+    )
+    return build_model(fallback_settings)
+
+
+def fallback_needed(error: Exception) -> bool:
+    """判断这个异常是否值得切到备用通道重试。
+
+    参数: error 是主通道抛出的异常。
+    返回: 超时、429 限流或 5xx 服务端错误返回True；其他异常返回False。
+
+    为什么不全降级：参数不合法、鉴权失败、内容被拒绝时换模型同样会失败，
+    只会把一次失败变成两次计费的失败，还会掩盖真实原因。所以这里看具体状态码，
+    而不是见到 APIError 就降级（400/401/403 都是 APIError 的子类）。
+    """
+
+    if isinstance(error, TimeoutError):
+        return True
+    if isinstance(error, APIError):
+        status = getattr(error, "status_code", None)
+        return status in RETRYABLE_STATUS
+    return False
+
+
+async def invoke_with_fallback(
+    runtime: dict,
+    model,
+    messages,
+    *,
+    node: str,
+    call_key: str,
+    timeout_message: str = "模型响应超时，本次没有发布调查报告",
+    unavailable_message: str = "百炼模型暂时不可用，请核对配置或稍后重试",
+):
+    """调用主模型；主通道暂时不可用时切到备用模型重试一次。
+
+    参数:
+        runtime: 运行时上下文；读取 modelTimeout、fallbackModel、modelUsage 累计器。
+        model: 主模型（调用方已按需 bind_tools，这里不改变工具声明）。
+        messages: 要发给模型的对话消息列表。
+        node: 日志用的节点名（load_case/supervise_plan/dispatch/compose 等）。
+        call_key: 账本调用键，只用于日志串联，不参与模型请求。
+        timeout_message / unavailable_message: 与调用方原有文案一致，切换与否都不改变对外提示。
+    返回: 模型答复对象（LangChain AIMessage）。
+    异常: 备用模型未配置、或备用模型同样失败时，抛出与原来完全相同的
+        MODEL_TIMEOUT(504) / MODEL_UNAVAILABLE(503)，外层错误分类与账本语义不变。
+
+    安全边界：日志只记 traceId/runId/callKey/模型名，不记提示词正文和请求头。
+    """
+
+    started_at = perf_counter()
+    timeout_seconds = runtime["modelTimeout"]
+    try:
+        async with asyncio.timeout(timeout_seconds):
+            answer = await model.ainvoke(messages)
+    except Exception as error:  # noqa: BLE001 - 需要按错误类型分流，不是吞异常
+        if not fallback_needed(error):
+            raise
+        fallback = runtime.get("fallbackModel")
+        if fallback is None:
+            # 未配置备用通道：保持原有错误码与文案，不新增对外可见的错误分类。
+            log_model_call(runtime, node, call_key, started_at, None, False)
+            if isinstance(error, TimeoutError):
+                raise AppError("MODEL_TIMEOUT", timeout_message, 504) from error
+            raise AppError("MODEL_UNAVAILABLE", unavailable_message, 503) from error
+        # 已配置备用通道：记录一条 WARNING（含 traceId/runId/callKey/备用模型名），再重试一次。
+        logger.warning(
+            "主模型调用失败，切换到备用模型 traceId=%s runId=%s callKey=%s node=%s "
+            "fallbackModel=%s errorType=%s",
+            runtime.get("traceId") or "-",
+            runtime.get("runId") or "-",
+            call_key,
+            node,
+            runtime.get("fallbackModelName") or "-",
+            type(error).__name__,
+        )
+        try:
+            async with asyncio.timeout(timeout_seconds):
+                answer = await fallback.ainvoke(messages)
+        except TimeoutError as fallback_timeout:
+            log_model_call(runtime, node, call_key, started_at, None, True)
+            raise AppError("MODEL_TIMEOUT", timeout_message, 504) from fallback_timeout
+        except APIError as fallback_error:
+            log_model_call(runtime, node, call_key, started_at, None, True)
+            raise AppError("MODEL_UNAVAILABLE", unavailable_message, 503) from fallback_error
+        log_model_call(runtime, node, call_key, started_at, answer, True)
+        return answer
+    log_model_call(runtime, node, call_key, started_at, answer, False)
+    return answer

@@ -5,7 +5,7 @@ class AppError(Exception):
     """本项目定义的异常类，继承 Python 内置 Exception。
 
     调用方 raise AppError(...) 表示当前步骤失败；异常继续向上传递，直到应用注册的处理器接住。
-    第四天由 investigation_main.business_error() 将三个公开属性转换成 HTTP 错误响应。
+    由 investigation_main.business_error() 将三个公开属性转换成 HTTP 错误响应。
     """
 
     def __init__(self, code: str, message: str, status: int):

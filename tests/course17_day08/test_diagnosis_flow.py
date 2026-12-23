@@ -1,4 +1,4 @@
-"""真实执行第八天七步Service和四节点图；仅替换Java、知识检索和模型外部依赖。"""
+"""真实执行单轮七步Service和四节点图；仅替换Java、知识检索和模型外部依赖。"""
 
 import copy
 import json
@@ -22,7 +22,7 @@ QUESTION = "当时药品是否出现过提示文字？"
 
 
 def evidence(text=CAUSE + "\n" + QUESTION):
-    """参数: 合成指引正文。返回: 有完整句界和来源的知识片段，不访问课堂库。"""
+    """参数: 合成指引正文。返回: 有完整句界和来源的知识片段，不访问调试库。"""
     return {
         "evidenceId": "K1",
         "value": text,

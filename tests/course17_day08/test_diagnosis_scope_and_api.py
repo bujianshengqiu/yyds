@@ -75,7 +75,7 @@ def test_diagnosis_does_not_inherit_other_purpose_or_technician_access(field, va
 
 
 def test_normal_knowledge_profile_does_not_gain_diagnosis_documents():
-    """加入诊断能力不会扩大第五天原资料权限，即使普通profile收到诊断资料也必须拒绝。"""
+    """加入诊断能力不会扩大既有原资料权限，即使普通profile收到诊断资料也必须拒绝。"""
     scope, run = manifest()
     scope["manifest"][0]["purpose"] = "DIAGNOSIS_GUIDE"
     with pytest.raises(AppError) as caught:

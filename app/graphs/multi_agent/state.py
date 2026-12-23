@@ -5,7 +5,7 @@ StateGraph的节点返回"对state的更新字典"，LangGraph用Reducer把更�
 agent_results，谁后写谁赢，结果会丢。所以本文件为需要并行写的键声明Reducer：
 LangGraph的写法是Annotated[类型, Reducer函数]，合并时调用该函数。
 
-合并规则（按课程设计）：
+合并规则（多Agent编排契约）：
 1. agent_results按taskId保留attemptId更大的结果（重试覆盖旧尝试，旧尝试丢弃）；
 2. evidence_pool按(来源键, 字段路径)去重，同键保留sourceVersion更大的事实，
    保证并发读取到新旧版本时证据池里只有一份最新事实。
@@ -19,6 +19,41 @@ from app.schemas.case_investigation import SubAgentResult
 # SubAgentResult是本项目定义的子Agent结果契约，字段见schemas/case_investigation.py。
 
 
+def version_key(version: str) -> tuple:
+    """把来源版本字符串转成可比较的自然序元组，避免"10"被当成比"9"小。
+
+    参数: version是Java回执里的sourceVersion文本，例如"9"、"10"或"v2"。
+    返回: 可直接比较的元组；数字片段按int比较，文字片段按小写文本比较。
+
+    为什么需要：字符串字典序下"10" < "9"，事实版本从9涨到10后，
+    旧事实反而被当成更新的一条，证据池会保留过期值。
+    拆分规则："v10"->("v",10)、"9"->(9,)、"A1B2"->("a",1,"b",2)；
+    每段用(0,数字)或(1,文本)包装，保证同一位置上数字段与文字段也能比较，
+    不会因类型不同抛TypeError。
+    """
+
+    parts: list[tuple[int, object]] = []
+    text = ""
+    number = ""
+    for char in str(version):
+        if char.isdigit():
+            # 数字段结束文本段，开始累积数字。
+            if text:
+                parts.append((1, text.lower()))
+                text = ""
+            number += char
+        else:
+            if number:
+                parts.append((0, int(number)))
+                number = ""
+            text += char
+    if text:
+        parts.append((1, text.lower()))
+    if number:
+        parts.append((0, int(number)))
+    return tuple(parts)
+
+
 def merge_agent_results(
     current: dict[str, SubAgentResult],
     update: dict[str, SubAgentResult],
@@ -29,7 +64,7 @@ def merge_agent_results(
     返回: 合并后的新字典；LangGraph要求Reducer返回与原键相同的类型。
     """
 
-    # 浅拷贝当前字典，避免直接改LangGraph内部state；教学上等价于"先抄一遍再改"。
+    # 浅拷贝当前字典，避免直接改LangGraph内部state；等价于"先抄一遍再改"。
     merged = dict(current)
     for task_id, result in update.items():
         existing = merged.get(task_id)
@@ -65,10 +100,75 @@ def merge_evidence_pool(
         else:
             # 同键同版本：什么都不做（幂等，重复派发不产生重复证据）。
             # 同键新版本更大：原地替换；旧版本：丢弃。
+            # 版本号按自然序比较：Java的sourceVersion是文本，直接比字符串会把"10"当成比"9"小。
             existing_version = merged[index]["sourceVersion"]
-            if fact["sourceVersion"] >= existing_version:
+            if version_key(fact["sourceVersion"]) >= version_key(existing_version):
                 merged[index] = fact
     return merged
+
+
+def apply_wave(state: dict, wave_results: list[SubAgentResult]) -> dict:
+    """把一波子Agent结果增量合并进主state，返回同一个state字典。
+
+    参数: state是主图state（initial_multi_agent_state构造，键齐全）；
+        wave_results是这一波各子Agent返回的结果列表。
+    返回: 合并后的state；函数就地修改传入字典，不复制。
+
+    为什么不能直接赋值：dispatch会把"本波结果"写回state，如果直接
+    state["agentResults"] = 本波字典，第1波的结果就被第2波整段覆盖了。
+    所以这里每次都拿state里的现有值当左值，调用同一个Reducer做增量合并。
+    """
+
+    # 1、子Agent结果：按taskId保留attemptId更大的那一份（重试覆盖旧尝试）。
+    wave_map = {result.taskId: result for result in wave_results}
+    state["agentResults"] = merge_agent_results(state["agentResults"], wave_map)
+    # 2、业务事实：按(来源键,字段路径)去重，同键保留更新版本，不丢前几波的证据。
+    evidence_updates = []
+    for result in wave_results:
+        if result.status in ("OK", "PARTIAL"):
+            evidence_updates.extend(fact.model_dump() for fact in result.evidenceItems)
+    state["evidencePool"] = merge_evidence_pool(state["evidencePool"], evidence_updates)
+    # 3、材料识读原始回执写回主state：build_response与发布前recheck_materials
+    #    读的是state["materialResult"]，只带visionCandidates会让页面拿不到材料结果。
+    for result in wave_results:
+        if result.status in ("OK", "PARTIAL") and result.materialResult:
+            state["materialResult"] = dict(result.materialResult)
+    # 4、任一子Agent报告基准漂移：置熔断标志，后续只走合成失败路径。
+    for result in wave_results:
+        if result.status == "DRIFT_CONFLICT":
+            state["driftConflict"] = True
+    return state
+
+
+def all_tasks_ok(results: dict[str, SubAgentResult]) -> bool:
+    """判断本轮是否"全部成功且没有任何缺口"。
+
+    参数: results是state["agentResults"]，taskId到子Agent结果的字典。
+    返回: 全部OK且missingHints都为空时返回True；结果为空返回False。
+
+    用途: supervise_review用它做确定性短路——既然没有缺口，复核模型
+    无事可做，直接进入合成即可，省掉一次纯属仪式感的LLM往返。
+    PARTIAL/FAILED一定带缺口提示，所以不会被短路。
+    """
+
+    values = list(results.values())
+    return bool(values) and all(
+        result.status == "OK" and not result.missingHints for result in values
+    )
+
+
+def next_attempt_id(existing: SubAgentResult | None) -> int:
+    """计算重试同一个任务时应使用的尝试编号。
+
+    参数: existing是同taskId已有结果，没有则为None。
+    返回: 首次执行返回1；已有结果时返回existing.attemptId + 1。
+
+    为什么必须递增：账本call_key里带attemptId，重试还写1就会和上一轮撞键，
+    回放会把新调用当成旧调用；Reducer的"保留更大attemptId"也会因此失效，
+    补查结果永远覆盖不了上一轮的失败记录。
+    """
+
+    return (existing.attemptId + 1) if existing else 1
 
 
 def initial_multi_agent_state(case_id: str, question: str, basis_hash: str | None) -> dict:

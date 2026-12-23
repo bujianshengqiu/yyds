@@ -1,4 +1,4 @@
-"""Service第4步：用四个节点完成一次真实调查。
+﻿"""Service第4步：用四个节点完成一次真实调查。
 
 先看execute_investigation里的四个节点，再看函数末尾的连线：
 读取概况 -> 模型决定 -> 执行查询 -> 回到模型；不再查询时交回候选报告。
@@ -9,9 +9,9 @@
 LangChain提供消息类型和模型调用，LangGraph提供节点连线；节点函数及字典键是本项目定义。
 """
 
-import asyncio
 import json
 import logging
+from time import perf_counter
 
 from langchain_core.messages import (
     AIMessage,
@@ -22,14 +22,15 @@ from langchain_core.messages import (
     messages_to_dict,
 )
 from langgraph.graph import END, START, StateGraph
-from openai import APIError
 from pydantic import ValidationError
 
+from app.clients.model_client import invoke_with_fallback
 from app.errors import AppError
 from app.jobs.checkpoints import check_execution, decode_state, save_progress
 from app.jobs.store import fingerprint
 from app.knowledge.investigation_search import prepare_knowledge_scope, search_for_investigation
 from app.materials.investigation import read_case_materials, recheck_materials
+from app.model_output import model_json_text
 from app.prompts.case_investigation import (
     KNOWLEDGE_TOOL,
     MATERIAL_TOOL,
@@ -37,6 +38,7 @@ from app.prompts.case_investigation import (
     system_prompt,
 )
 from app.mcp_gateway.registry import allowed_tool_names, call_tool, validate_call
+from app.observability import log_node_end
 from app.schemas.case_investigation import CandidateReport
 from app.skills.case_investigation_skills import render_skill_prompt, select_skill
 from app.tools.case_investigation import query_case_facts
@@ -146,43 +148,40 @@ async def execute_investigation(question: str, runtime: dict) -> dict:
         state["modelCalls"] += 1
         logger.info("调查模型 runId=%s round=%s", runtime["runId"], state["modelCalls"])
         # 2、这里才真正调用百炼。工具结果已追加到messages，因此模型能根据新事实补查。
-        try:
-            # modelTimeout来自启动时的ModelSettings.timeout_seconds，是本次模型等待秒数。
-            # asyncio.timeout是Python标准库的异步超时范围；超时取消当前等待并抛TimeoutError。
-            # 这里管一次模型请求；API外层还限制整次调查，远端模型不保证随本地超时一起停止。
-            model_timeout = runtime["modelTimeout"]
-            async with asyncio.timeout(model_timeout):
-                # ainvoke是LangChain的异步调用：输入对话列表，真正请求百炼，返回模型消息。
-                # await等待结果期间允许事件循环处理其他任务，不会新建一个业务线程。
-                # 同一聊天轮次对应稳定调用位置。先登记外发，再调用，明确回执先落库再推进节点。
-                # messages_to_dict来自LangChain，把消息转成可存JSON；fingerprint是本项目摘要函数。
-                job_store = runtime.get("jobStore")
-                call_key = f"chat:{state['modelCalls']}"
-                saved_answer = None
-                if job_store is not None:
-                    saved_answer = await job_store.before_call(
-                        runtime["jobRow"],
-                        call_key,
-                        "CHAT",
-                        fingerprint(messages_to_dict(state["messages"])),
-                    )
-                if saved_answer is not None:
-                    # 已确认响应只恢复消息对象，不重新请求百炼；不明回执由before_call直接拒绝。
-                    answer = messages_from_dict(saved_answer)[0]
-                    logger.info("回放已确认模型响应 runId=%s call=%s", runtime["runId"], call_key)
-                else:
-                    answer = await model.ainvoke(state["messages"])
-                    if job_store is not None:
-                        await job_store.confirm_call(
-                            runtime["jobRow"], call_key, messages_to_dict([answer])
-                        )
-        except TimeoutError as error:
-            raise AppError("MODEL_TIMEOUT", "模型响应超时，本次没有发布调查报告", 504) from error
-        except APIError as error:
-            # 外部异常可能包含请求信息，不把异常全文或凭据送到页面。
-            raise AppError(
-                "MODEL_UNAVAILABLE", "百炼模型暂时不可用，请核对配置或稍后重试", 503
-            ) from error
+        # modelTimeout来自启动时的ModelSettings.timeout_seconds，是本次模型等待秒数。
+        # 主通道超时或返回429/5xx时，invoke_with_fallback会切到备用模型重试一次；
+        # 未配置备用通道时，它抛出的错误码与原来完全一致（504/503），外层分类不变。
+        # 这里管一次模型请求；API外层还限制整次调查，远端模型不保证随本地超时一起停止。
+        # 同一聊天轮次对应稳定调用位置。先登记外发，再调用，明确回执先落库再推进节点。
+        # messages_to_dict来自LangChain，把消息转成可存JSON；fingerprint是本项目摘要函数。
+        job_store = runtime.get("jobStore")
+        call_key = f"chat:{state['modelCalls']}"
+        saved_answer = None
+        if job_store is not None:
+            saved_answer = await job_store.before_call(
+                runtime["jobRow"],
+                call_key,
+                "CHAT",
+                fingerprint(messages_to_dict(state["messages"])),
+            )
+        if saved_answer is not None:
+            # 已确认响应只恢复消息对象，不重新请求百炼；不明回执由before_call直接拒绝。
+            answer = messages_from_dict(saved_answer)[0]
+            logger.info("回放已确认模型响应 runId=%s call=%s", runtime["runId"], call_key)
+        else:
+            # ainvoke是LangChain的异步调用：输入对话列表，真正请求百炼，返回模型消息。
+            # await等待结果期间允许事件循环处理其他任务，不会新建一个业务线程。
+            answer = await invoke_with_fallback(
+                runtime,
+                model,
+                state["messages"],
+                node="decide",
+                call_key=call_key,
+            )
+            if job_store is not None:
+                await job_store.confirm_call(
+                    runtime["jobRow"], call_key, messages_to_dict([answer])
+                )
         # 3、isinstance是Python内置类型检查；AIMessage是LangChain提供的模型消息类。
         # 先确认类型，后面才能读取content（正文）与tool_calls（工具请求列表）。
         if not isinstance(answer, AIMessage):
@@ -303,7 +302,8 @@ async def execute_investigation(question: str, runtime: dict) -> dict:
             # CandidateReport是schemas/case_investigation.py定义的报告类。
             # model_validate_json继承自Pydantic：输入JSON文本，校验字段并返回CandidateReport对象。
             # 字段缺失或类型错误抛ValidationError；格式合格也不代表退款结论符合业务事实。
-            candidate = CandidateReport.model_validate_json(content)
+            # 真实百炼模型偶尔会把JSON包在```json围栏里，先清洗围栏再解析。
+            candidate = CandidateReport.model_validate_json(model_json_text(content))
             state["candidate"] = candidate
             claim_types = []
             for item in candidate.confirmedFacts:
@@ -330,13 +330,33 @@ async def execute_investigation(question: str, runtime: dict) -> dict:
         return "collect_report"
 
     # 主线连线：StateGraph来自LangGraph，输入dict说明节点接收/返回普通字典。
-    # builder是流程定义对象；add_node输入“节点名、函数本身”，登记后不立即执行函数。
+    # builder是流程定义对象；add_node输入"节点名、函数本身"，登记后不立即执行函数。
     # 此处没有给每个键定义合并器，节点返回完整记录；不要误以为框架会自动追加messages。
+
+    def observed(node_name: str, node_func):
+        """给节点套一层观测：记录本节点耗时与节点内发生的模型调用次数。
+
+        参数: node_name 节点名；node_func 真正的节点函数。
+        返回: 包装后的节点函数，返回值与内部节点完全一致。
+
+        计时与计数和调查业务无关，写在节点函数里会打断主线的阅读；
+        这里只比较前后modelCalls的差值，不修改state内容，也不影响分支判断。
+        """
+
+        async def wrapper(state: dict) -> dict:
+            calls_before = state.get("modelCalls", 0)
+            started_at = perf_counter()
+            result = await node_func(state)
+            log_node_end(runtime, node_name, started_at, result.get("modelCalls", 0) - calls_before)
+            return result
+
+        return wrapper
+
     builder = StateGraph(dict)
-    builder.add_node("load_case", load_case)
-    builder.add_node("decide", decide)
-    builder.add_node("execute_tools", execute_tools)
-    builder.add_node("collect_report", collect_report)
+    builder.add_node("load_case", observed("load_case", load_case))
+    builder.add_node("decide", observed("decide", decide))
+    builder.add_node("execute_tools", observed("execute_tools", execute_tools))
+    builder.add_node("collect_report", observed("collect_report", collect_report))
 
     # add_edge登记固定的先后关系；START/END是LangGraph提供的起点/终点标识。
     def resume_step(state: dict) -> str:

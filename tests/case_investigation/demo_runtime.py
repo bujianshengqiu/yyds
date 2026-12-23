@@ -1,4 +1,4 @@
-"""课堂工作台与演示 Worker 共用的模型配置，以及按课堂请求编号找回本人调查的查询。"""
+"""本机调试工作台与离线 Worker 共用的模型配置，以及按调试请求编号找回本人调查的查询。"""
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -35,13 +35,13 @@ def configure_classroom_model(state, model_settings: ModelSettings, for_worker: 
 
 
 def classroom_resources(state=None, *, for_worker: bool = False):
-    """参数: 可选的 API 状态及是否执行调查。返回: 包含课堂模型选择的进程资源上下文。"""
+    """参数: 可选的 API 状态及是否执行调查。返回: 包含离线替身模型选择的进程资源上下文。"""
     return resources(state, for_worker=for_worker, configure_model=configure_classroom_model)
 
 
 @database_io
 def owned_by_request(store, request_id, identity):
-    """参数: 案件存储、课堂请求号、IAM 核实的身份。返回: 该员工的原调查，查不到统一返回 404。"""
+    """参数: 案件存储、调试请求号、IAM 核实的身份。返回: 该员工的原调查，查不到统一返回 404。"""
     with store.connect() as db:
         row = db.execute(
             """SELECT * FROM run WHERE request_id=%s AND tenant_id=%s AND company_id=%s

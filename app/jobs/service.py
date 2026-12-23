@@ -139,7 +139,7 @@ def require_jobs(resources):
     """参数: 应用资源。返回: 已开启的任务库；开关关闭明确拒绝，而不是默默执行同步模型。"""
     if resources.get("jobs") is None:
         raise AppError(
-            "INVESTIGATION_JOBS_DISABLED", "请开启后台调查开关并先执行第七天建表SQL", 503
+            "INVESTIGATION_JOBS_DISABLED", "请开启后台调查开关并先执行后台调查建表SQL", 503
         )
     return resources["jobs"]
 

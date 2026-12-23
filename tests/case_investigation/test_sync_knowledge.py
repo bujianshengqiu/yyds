@@ -37,7 +37,7 @@ class KnowledgeScenario(JavaScenario):
     """在相同退款事实上补充知识许可；用于证明资料引用不会改变资金事实。"""
 
     def __init__(self):
-        """参数: 无。返回: 无；准备适用范围、处理规则和例外三个完整小节，不接触课堂数据。"""
+        """参数: 无。返回: 无；准备适用范围、处理规则和例外三个完整小节，不接触回归测试数据。"""
         super().__init__()
         self.audit = []
         self.build_id = str(uuid4())
@@ -224,7 +224,7 @@ class LocalKnowledgeIO(KnowledgeIO):
                 )
 
     async def verify(self, profile, records):
-        """参数: 索引配置与全量记录。返回: 无；课堂同步查询不应再次扫描全部Milvus记录。"""
+        """参数: 索引配置与全量记录。返回: 无；离线同步查询不应再次扫描全部Milvus记录。"""
         pytest.fail("同步知识检索不应重新扫描全部Milvus片段与向量")
 
     async def check_collection_ready(self, profile):

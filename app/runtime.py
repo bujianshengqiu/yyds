@@ -18,12 +18,12 @@ from app.persistence.store import Store
 
 
 def env_file() -> Path:
-    """返回 API 和 Worker 共用的配置文件。课堂可用 QH_ENV_FILE 指定另一份本地配置。"""
+    """返回 API 和 Worker 共用的配置文件。可用 QH_ENV_FILE 指定另一份本地配置。"""
     return Path(os.environ.get("QH_ENV_FILE") or Path(__file__).resolve().parents[1] / ".env")
 
 
 class Settings(BaseSettings):
-    """只读取本次核查会用到的设置。已有 .env 中的其他课程开关可以原样保留。"""
+    """只读取本次核查会用到的设置。.env 中的其他模块开关可以原样保留。"""
 
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[1] / ".env",

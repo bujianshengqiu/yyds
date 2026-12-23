@@ -13,17 +13,24 @@ from app.graphs.multi_agent.dag_guard import (
     validate_plan,
 )
 from app.graphs.multi_agent.state import (
+    all_tasks_ok,
+    apply_wave,
     initial_multi_agent_state,
     merge_agent_results,
     merge_evidence_pool,
+    next_attempt_id,
 )
-from app.schemas.case_investigation import SubAgentResult, TaskPlanItem
+from app.schemas.case_investigation import BusinessFact, SubAgentResult, TaskPlanItem
 
 # 来源速查：pytest提供参数化与raises；被测函数都是本项目Phase 1新增的纯函数。
 
 
-def plan_item(task_id: str, agent: str = "erp_fact", depends: list[str] | None = None,
-              tools: list[str] | None = None) -> TaskPlanItem:
+def plan_item(
+    task_id: str,
+    agent: str = "erp_fact",
+    depends: list[str] | None = None,
+    tools: list[str] | None = None,
+) -> TaskPlanItem:
     """构造一条计划条目，减少测试里的重复样板。"""
 
     return TaskPlanItem(
@@ -129,6 +136,153 @@ class TestMergeEvidencePool:
             [self.fact("CASE:1", "8", "case.requestType", "RETURN_REFUND")],
         )
         assert len(merged) == 2
+
+    def test_two_digit_version_beats_one_digit(self) -> None:
+        # 版本号按自然序比较：字符串字典序会让"10" < "9"，导致新版本被丢掉。
+        old = self.fact("CASE:1", "9", "case.status", "OPEN")
+        new = self.fact("CASE:1", "10", "case.status", "CLOSED")
+        merged = merge_evidence_pool([old], [new])
+        assert len(merged) == 1
+        assert merged[0]["value"] == "CLOSED"
+
+
+class TestApplyWave:
+    """验证dispatch逐波增量合并：后一波不能把前一波的结果整段覆盖。"""
+
+    def fact(self, source_key: str, field: str, value) -> dict:
+        return {
+            "sourceKey": source_key,
+            "sourceVersion": "8",
+            "fieldPath": field,
+            "value": value,
+            "allowedUsages": ["report"],
+        }
+
+    def test_second_wave_keeps_first_wave_results(self) -> None:
+        # 两波先后执行：第2波合并后，第1波的t1必须还在结果字典里。
+        # 直接赋值 state["agentResults"] = 第2波结果会丢掉t1，这里防的正是那种写法。
+        state = initial_multi_agent_state("CASE:1", "问题", "hash-1")
+        apply_wave(state, [sub_result("t1", 1)])
+        apply_wave(state, [sub_result("t2", 1)])
+        assert set(state["agentResults"]) == {"t1", "t2"}
+
+    def test_second_wave_keeps_first_wave_evidence(self) -> None:
+        # 证据池同理：两波各带回一条不同字段的事实，合并后两条都在。
+        state = initial_multi_agent_state("CASE:1", "问题", "hash-1")
+        first = self.fact("CASE:1", "case.status", "OPEN")
+        apply_wave(
+            state,
+            [
+                SubAgentResult(
+                    taskId="t1",
+                    agentName="erp_fact",
+                    attemptId=1,
+                    status="OK",
+                    evidenceItems=[BusinessFact.model_validate(first)],
+                )
+            ],
+        )
+        second = self.fact("CASE:1", "case.requestType", "REPAIR")
+        apply_wave(
+            state,
+            [
+                SubAgentResult(
+                    taskId="t2",
+                    agentName="erp_fact",
+                    attemptId=1,
+                    status="OK",
+                    evidenceItems=[BusinessFact.model_validate(second)],
+                )
+            ],
+        )
+        assert len(state["evidencePool"]) == 2
+
+    def test_material_result_written_back_to_state(self) -> None:
+        # material_vision把原始识读回执带在SubAgentResult里，dispatch要写回主state；
+        # 只留visionCandidates的话，发布前recheck_materials与页面材料高亮都取不到数据。
+        state = initial_multi_agent_state("CASE:1", "问题", "hash-1")
+        receipt = {"status": "READ", "pages": 3, "hash": "material-hash"}
+        apply_wave(
+            state,
+            [
+                SubAgentResult(
+                    taskId="t1",
+                    agentName="material_vision",
+                    attemptId=1,
+                    status="OK",
+                    materialResult=receipt,
+                )
+            ],
+        )
+        assert state["materialResult"] == receipt
+
+    def test_failed_result_does_not_write_material_result(self) -> None:
+        # FAILED结果不可信，不能污染主state的材料回执。
+        state = initial_multi_agent_state("CASE:1", "问题", "hash-1")
+        apply_wave(
+            state,
+            [
+                SubAgentResult(
+                    taskId="t1",
+                    agentName="material_vision",
+                    attemptId=1,
+                    status="FAILED",
+                    materialResult={"status": "BROKEN"},
+                )
+            ],
+        )
+        assert state["materialResult"] == {}
+
+    def test_drift_conflict_sets_flag(self) -> None:
+        # 任一子Agent报告漂移，主图熔断标志必须被置位，后续只能走合成失败路径。
+        state = initial_multi_agent_state("CASE:1", "问题", "hash-1")
+        apply_wave(state, [sub_result("t1", 1, "DRIFT_CONFLICT")])
+        assert state["driftConflict"] is True
+
+
+class TestNextAttemptId:
+    """验证补查时的尝试编号递增，避免账本call_key撞键。"""
+
+    def test_first_attempt_is_one(self) -> None:
+        # 计划里第一次派发的任务从1开始。
+        assert next_attempt_id(None) == 1
+
+    def test_retry_increments_attempt(self) -> None:
+        # 同名taskId补查时必须是2，否则call_key与第1轮撞键，Reducer也覆盖不掉旧失败记录。
+        assert next_attempt_id(sub_result("t1", 1, "FAILED")) == 2
+
+    def test_third_attempt_increments_again(self) -> None:
+        # 再补查一次继续递增到3。
+        assert next_attempt_id(sub_result("t1", 2, "PARTIAL")) == 3
+
+
+class TestAllTasksOk:
+    """验证复核短路的判定口径：全部OK且无缺口才允许跳过模型。"""
+
+    def test_all_ok_without_hints_returns_true(self) -> None:
+        assert all_tasks_ok({"t1": sub_result("t1", 1), "t2": sub_result("t2", 1)}) is True
+
+    def test_partial_result_returns_false(self) -> None:
+        # PARTIAL一定带缺口，需要模型复核决定补查什么。
+        assert all_tasks_ok({"t1": sub_result("t1", 1, "PARTIAL")}) is False
+
+    def test_failed_result_returns_false(self) -> None:
+        assert all_tasks_ok({"t1": sub_result("t1", 1, "FAILED")}) is False
+
+    def test_ok_with_missing_hints_returns_false(self) -> None:
+        # 状态OK但带了缺口提示时同样不能短路，缺口本身就是要复核的内容。
+        result = SubAgentResult(
+            taskId="t1",
+            agentName="erp_fact",
+            attemptId=1,
+            status="OK",
+            missingHints=["缺少退款资金结果"],
+        )
+        assert all_tasks_ok({"t1": result}) is False
+
+    def test_empty_results_returns_false(self) -> None:
+        # 一条结果都没有时短路会把整轮复核跳掉，必须返回False。
+        assert all_tasks_ok({}) is False
 
 
 class TestDagGuard:

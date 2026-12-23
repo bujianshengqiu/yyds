@@ -5,7 +5,7 @@ uv run uvicorn tests.case_investigation.workbench:app --host 127.0.0.1 --port 80
 使用后台调查时，配套 Worker 的命令是 uv run python -m tests.case_investigation.worker。
 默认使用 .env 所选模型。离线时，两个进程都设置 QH_MODEL_PROVIDER=scripted、
 QH_APP_ENV=demo、QH_DEMO_MODE=true。与正式 Worker 同时运行时，两个离线进程都应将
-QH_PG_DATABASE 指向已经建好课程表的独立测试库，让两种模型各自领取本库的任务。
+QH_PG_DATABASE 指向已经建好业务表的独立测试库，让两种模型各自领取本库的任务。
 """
 
 import asyncio
@@ -28,7 +28,7 @@ from app.services import controls, runs
 from app.worker import run_one
 from tests.case_investigation.demo_runtime import classroom_resources, owned_by_request
 
-router = APIRouter(tags=["本机课堂演示"])
+router = APIRouter(tags=["本机调试演示"])
 
 
 class LoginForm(BaseModel):
@@ -41,7 +41,7 @@ class LoginForm(BaseModel):
 
 
 class LessonQuestion(CreateRunRequest):
-    """课堂页面可以传入整数型案件号，先转成创建接口约定的编号格式。"""
+    """调试页面可以传入整数型案件号，先转成创建接口约定的编号格式。"""
 
     @field_validator("caseId", mode="before")
     @classmethod
@@ -51,7 +51,7 @@ class LessonQuestion(CreateRunRequest):
 
 
 class LessonCommand(BaseModel):
-    """点击控制按钮时的编号及版本；课堂页面续权时可以只传 commandId。"""
+    """点击控制按钮时的编号及版本；调试页面续权时可以只传 commandId。"""
 
     model_config = ConfigDict(extra="forbid")
     commandId: UUID
@@ -59,10 +59,10 @@ class LessonCommand(BaseModel):
 
 
 async def classroom_guard(request: Request, call_next):
-    """参数: 请求和下一个处理节点。返回: 本机同源、禁止缓存的教学响应，其他路由照常处理。"""
+    """参数: 请求和下一个处理节点。返回: 本机同源、禁止缓存的调试响应，其他路由照常处理。"""
     if request.url.path != "/" and not request.url.path.startswith("/lesson-api/"):
         return await call_next(request)
-    # 即使浏览器从其他网页访问了本机地址，也不能借课堂登录入口读取令牌或案件资料。
+    # 即使浏览器从其他网页访问了本机地址，也不能借调试登录入口读取令牌或案件资料。
     host = request.headers.get("host", "")
     origin = request.headers.get("origin")
     try:
@@ -74,7 +74,7 @@ async def classroom_guard(request: Request, call_next):
         local = same_origin = False
     if not local or not same_origin or request.headers.get("sec-fetch-site") == "cross-site":
         result = JSONResponse(
-            {"code": "ORIGIN_DENIED", "message": "请从本机教学页面访问。", "data": None},
+            {"code": "ORIGIN_DENIED", "message": "请从本机调试页面访问。", "data": None},
             status_code=403,
         )
     else:
@@ -88,14 +88,14 @@ async def classroom_guard(request: Request, call_next):
 
 @router.get("/", response_class=HTMLResponse, include_in_schema=False)
 async def classroom():
-    """参数: 无。返回: 可在本地浏览器直接打开的案件核查教学工作台。"""
+    """参数: 无。返回: 可在本地浏览器直接打开的案件核查调试工作台。"""
     return HTMLResponse(Path(__file__).with_name("workbench.html").read_text(encoding="utf-8"))
 
 
-@router.post("/lesson-api/login", summary="课堂工作台登录")
+@router.post("/lesson-api/login", summary="本机调试工作台登录")
 async def login(body: LoginForm, request: Request):
     """参数: 租户编码、员工用户名和密码，请求提供追踪号。返回: IAM 签发的员工 accessToken。"""
-    # 课堂页面代转本次登录。只带追踪号发往 IAM 的登录接口，内部服务凭据不参与员工登录。
+    # 调试页面代转本次登录。只带追踪号发往 IAM 的登录接口，内部服务凭据不参与员工登录。
     iam = request.app.state.iam
     reply = await post_java(
         iam.http,
@@ -259,7 +259,7 @@ async def control_parameters(store, row: dict, body: LessonCommand | None) -> Co
     return ControlRequest(requestId=command_id, expectedVersion=version)
 
 
-# 课堂工作台复用正式的报告和证据接口；登录和演示按钮只注册到这一份独立应用。
+# 本机调试工作台复用正式的报告和证据接口；登录和演示按钮只注册到这一份独立应用。
 app = create_app(classroom_resources)
 app.middleware("http")(classroom_guard)
 app.include_router(router)

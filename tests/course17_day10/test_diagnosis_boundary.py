@@ -1,4 +1,4 @@
-"""第十天停止规则：用真实四节点图验证什么时候继续、什么时候停止付费检索与模型请求。"""
+"""停止规则：用真实四节点图验证什么时候继续、什么时候停止付费检索与模型请求。"""
 
 from types import SimpleNamespace
 from uuid import uuid4

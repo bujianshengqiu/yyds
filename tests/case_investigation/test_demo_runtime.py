@@ -1,4 +1,4 @@
-"""验证课堂和正式模型的装配边界。测试只创建客户端，不连接数据库、Java 或模型平台。"""
+"""验证离线替身与正式模型的装配边界。测试只创建客户端，不连接数据库、Java 或模型平台。"""
 
 import base64
 import os
@@ -40,11 +40,11 @@ async def test_production_refuses_the_offline_provider(offline_demo, for_worker)
     """参数: 演示配置及进程角色。返回: 验证正式 API 和 Worker 都不能将离线结果当作真实调用。"""
     with pytest.raises(ValueError, match="QH_MODEL_PROVIDER"):
         async with resources(for_worker=for_worker):
-            pytest.fail("正式进程不应接受课堂模型")
+            pytest.fail("正式进程不应接受离线替身模型")
 
 
 async def test_offline_model_requires_explicit_demo_mode(offline_demo, monkeypatch):
-    """参数: 已选择离线模型的环境。返回: 验证未允许演示时，课堂入口不会悄悄加载模拟模型。"""
+    """参数: 已选择离线模型的环境。返回: 验证未允许演示时，调试入口不会悄悄加载模拟模型。"""
     monkeypatch.setenv("QH_DEMO_MODE", "false")
     with pytest.raises(ValueError, match="QH_DEMO_MODE"):
         async with classroom_resources(for_worker=True):

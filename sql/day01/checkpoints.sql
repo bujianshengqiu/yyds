@@ -1,4 +1,4 @@
--- 在相同课程数据库内执行。结构对应项目锁定的 langgraph-checkpoint-postgres 3.2.1。
+-- 在相同业务数据库内执行。结构对应项目锁定的 langgraph-checkpoint-postgres 3.2.1。
 BEGIN;
 CREATE SCHEMA IF NOT EXISTS ai16_day01;
 SET LOCAL search_path TO ai16_day01;

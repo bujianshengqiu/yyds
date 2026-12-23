@@ -1,4 +1,4 @@
-"""适配课程锁定的 LangChain-Milvus：只读写部署人员已经核对过的集合。"""
+"""适配固定版本的 LangChain-Milvus：只读写部署人员已经核对过的集合。"""
 
 from langchain_milvus import Milvus
 

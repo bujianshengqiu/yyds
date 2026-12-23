@@ -1,7 +1,7 @@
 """IAM 和 Business 共用的 HTTP 通信函数，负责把 HTTP 响应变成业务 data 字典。
 
 post_java 是本项目函数，并非 HTTPX 的 API；真正联网的是函数中的 http.request()。
-第四天调用方传入的 http 来自 investigation_main.lifespan() 创建的 httpx.AsyncClient。
+调用方传入的 http 来自 investigation_main.lifespan() 创建的 httpx.AsyncClient。
 """
 
 import re

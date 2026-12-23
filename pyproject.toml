@@ -1,7 +1,7 @@
 [project]
 name = "qinghe-ai-16"
 version = "0.1.0"
-description = "清禾售后 AI 课程：LangChain 专业 Agent 与 LangGraph 协作流程"
+description = "清禾医药B2B电商售后 AI 调查服务：LangChain 专业 Agent 与 LangGraph 协作流程"
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "fastapi==0.163.1",
@@ -23,7 +23,7 @@ dependencies = [
   "sse-starlette==3.7.0",
 ]
 
-# Day8只安装主依赖和默认dev组。其他能力到对应课时再启用。
+# 默认只安装主依赖和 dev 组；知识检索与材料识读等能力按需启用可选依赖。
 [project.optional-dependencies]
 rag = [
   "markdown-it-py==4.3.0",
@@ -44,7 +44,7 @@ materials = [
 ]
 # OCR为独立服务，本组安装HTTP上传客户端依赖，不将Paddle运行时混入AI进程。
 ocr = ["python-multipart==0.0.33"]
-# 云端转写通过提供方SDK适配，课堂Day8不启用，也不下载离线语音模型。
+# 云端转写通过提供方SDK适配，本工程不启用，也不下载离线语音模型。
 asr = ["dashscope==2.1.0", "python-multipart==0.0.33"]
 # Rerank使用明确HTTP协议适配，不假设与聊天/向量接口同一路径。
 rerank = ["httpx==0.28.1"]

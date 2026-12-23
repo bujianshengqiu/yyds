@@ -1,4 +1,4 @@
-"""Day9接口：接收首轮/反馈，交七步Service；查询接口只读取已保存结果。"""
+"""辅助诊断会话接口：接收首轮/反馈，交七步Service；查询接口只读取已保存结果。"""
 
 import asyncio
 from uuid import UUID

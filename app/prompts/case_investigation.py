@@ -188,6 +188,9 @@ REFUND_SUCCEEDED也要引用这五个资金字段，但status必须为SUCCEEDED�
 这两个状态字段的allowedUsages应包含REFUND_SUCCEEDED。
 REFUND_SUCCEEDED除上述资金字段，还必须引用refund.refundNo、
 refundFact.externalRefundNo和refundFact.succeededAt，不能只引用一个聚合成功标签。
+为此REFUND_SUCCEEDED的evidenceIds必须恰好覆盖下面8个字段各一条，缺任意一条都会判引用不完整：
+refund.lookupResult、refund.status、refund.amount_fen、refund.currency、
+refund.confirmed_success、refund.refundNo、refundFact.externalRefundNo、refundFact.succeededAt。
 NO_REFUND引用refund.lookupResult和refund.status。
 每项evidenceIds只放支持该项的真实编号；顶层evidenceIds汇总全部分项编号并去重。
 
